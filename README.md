@@ -12,6 +12,8 @@ cargo run --release -p bake # nur nötig, wenn sich 3D-Modelle ändern
 
 Voraussetzung: Rust mit `wasm32-unknown-unknown` und Node. Keine npm-Pakete.
 
+`node build.mjs artefakt` legt zusätzlich `dist-artefakt/` an: die Fassung für die private Claude-Seite, ohne Service Worker und damit ohne Offline-Modus.
+
 Für die Installation auf dem Tablet muss `dist/` über HTTPS ausgeliefert werden. Es sind nur statische Dateien.
 
 ## Aufbau
