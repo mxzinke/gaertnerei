@@ -45,7 +45,11 @@ Die Engine schreibt pro Bild alle Instanzen in den WASM-Speicher. Der Renderer l
 
 ## Spielstand
 
-`store.js` schreibt abwechselnd in zwei IndexedDB-Plätze und zusätzlich nach localStorage. Das Format beginnt mit `GS` und einer Versionsnummer (jetzt 2, Version 1 wird noch gelesen). Bei Änderungen am Format die Version erhöhen und alte Stände in `Game::load` weiter lesen. Die Reihenfolge in `SITES`, `UNLOCKS` und `ITEM` ist Teil des Formats: nur hinten anfügen.
+`store.js` schreibt abwechselnd in zwei IndexedDB-Plätze und zusätzlich nach localStorage. Dazu kommen frühere Stände (einer je Spieltag, einer vor jedem Neuanfang und jedem Laden), im Menü unter „Frühere Stände“. Ein unlesbarer Stand wird aufbewahrt statt überschrieben, und nur das zuletzt geöffnete Fenster darf speichern.
+
+Safari löscht Daten von Webseiten nach sieben Nutzungstagen ohne Besuch, Spiele auf dem Home-Bildschirm sind davon [ausgenommen](https://webkit.org/tracking-prevention/). Deren Speicher ist von Safari getrennt, der Stand muss also einmal als Datei hinüber. Das Löschen des Symbols oder der Websitedaten übersteht nur die Datei („Sichern“).
+
+Das Format beginnt mit `GS` und einer Versionsnummer (jetzt 2, Version 1 wird noch gelesen). Bei Änderungen am Format die Version erhöhen und alte Stände in `Game::load` weiter lesen. Die Reihenfolge in `SITES`, `UNLOCKS` und `ITEM` ist Teil des Formats: nur hinten anfügen.
 
 ## Schrift
 

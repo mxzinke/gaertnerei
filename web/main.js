@@ -35,9 +35,19 @@ gl.solidGlass = MESH.WING; gl.contact = MESH.CONTACT;
 
 const seed = () => (Math.random() * 2 ** 32) >>> 0; W.start(seed());
 const restore = d => { const p = W.buffer(d.length); u8(p, d.length).set(d); return W.load(seed()) === 1; };
-for (const d of await store.loadAll()) if (restore(d)) break;
+let saveOff = false, saveOk = true, stopped = false;
+/** Hält das Spiel an und zeigt eine Meldung, ein Tippen lädt neu. */
+const halt = t => { saveOff = stopped = true; fail(t); $('boot').onclick = () => location.reload(); };
+await store.own(() => halt('Das Spiel läuft jetzt in einem anderen Fenster. Tippe hier, um in diesem weiterzuspielen.'));
+{
+  const { list, lost } = await store.loadAll(), again = 'gaertnerei-nochmal'; let tried = true; try { tried = !!sessionStorage.getItem(again); if (lost) sessionStorage.setItem(again, '1'); else sessionStorage.removeItem(again); } catch {}
+  if (lost && !tried) { halt('Der Spielstand lässt sich gerade nicht lesen. Tippe hier, um es noch einmal zu versuchen.'); await new Promise(() => {}); }
+  const i = list.findIndex(d => { try { return restore(d); } catch { return false; } }); if (i < 0) W.start(seed());
+  if (i > 0 || i < 0 && list.length) await store.stash('unlesbar', list[0]);
+}
 const snapshot = () => { const n = W.save(); return u8(W.buffer_ptr(), n).slice(); };
-let saveOff = false, saveOk = true; const save = () => { if (!saveOff) saveOk = store.save(snapshot()); };
+const save = () => { if (!saveOff) saveOk = store.save(snapshot()); }, stash = why => store.stash(why, snapshot(), W.played(), W.earned());
+if (W.played() > 60) stash('tag');
 
 /* ---- Bilder aus den 3D-Modellen ---- */
 const at = (x, y, z, s = 1) => [s, 0, 0, x, 0, s, 0, y, 0, 0, s, z], lin = h => [16, 8, 0].map(s => ((h >> s & 255) / 255) ** 2.2);
@@ -107,21 +117,47 @@ $('gearRows').onclick = e => { const b = e.target.closest('[data-g]'); if (b) ac
 $('sortRows').onclick = e => { const b = e.target.closest('[data-l]'); if (b) act(() => W.level_up(+b.dataset.l)); };
 $('hire').onclick = () => act(() => W.hire());
 $('helpRows').onclick = e => { const t = e.target.closest('[data-t]'), j = e.target.closest('[data-j]'); if (t) act(() => W.train(+t.dataset.t)); if (j) act(() => W.assign(+j.dataset.h, +j.dataset.j)); };
-let fps = 0, wipe = false;
+let fps = 0, wipe = false, older = null, note = '';
+const APPLE = (u => /iPad|iPhone/.test(u) || /Macintosh/.test(u) && navigator.maxTouchPoints > 1)(navigator.userAgent), app = () => matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches || !!navigator.standalone;
+const DAY = 864e5, lastFile = () => { try { return +localStorage.getItem('gaertnerei-sicherung') || 0; } catch { return 0; } };
+const date = t => new Date(t).toLocaleDateString('de-CH', { day: 'numeric', month: 'long' }), clock = t => new Date(t).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' });
+const span = t => { const h = Math.floor(t / 3600); return `${h ? h + ' Std. ' : ''}${Math.floor(t / 60) % 60} Min.`; };
+/** Punkt am Menü, wenn nach einer Stunde Spielzeit seit über einer Woche keine Datei gesichert wurde. */
+const remind = () => $('bMenu').classList.toggle('due', W.played() > 3600 && Date.now() - lastFile() > 7 * DAY);
 async function menu() {
-  const kept = await store.keep(), t = W.played(), h = Math.floor(t / 3600), app = matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches || navigator.standalone;
-  $('menuRows').innerHTML = `<div class="row"><div><b>Ton</b><small>Geräusche beim Ernten und Verkaufen</small></div><button class="act quiet" data-m="sound">${sound.on ? 'Ein' : 'Aus'}</button></div>
-<div class="row"><div><b>Spielstand</b><small>${!saveOk ? 'Dieses Gerät lässt das Speichern gerade nicht zu. Sichere den Stand als Datei.' : kept || app || window.GAME_NO_SW ? 'Wird laufend auf diesem Gerät gespeichert.' : 'Wird laufend auf diesem Gerät gespeichert. Leg das Spiel auf den Home-Bildschirm, damit der Browser den Stand nicht aufräumt.'}</small></div></div>
-<div class="row"><div><b>Sicherung</b><small>Stand als Datei speichern oder zurückholen</small></div><button class="act quiet" data-m="export">Sichern</button><button class="act quiet" data-m="import">Laden</button></div>
-<div class="row"><div><b>Neu anfangen</b><small id="wipeText">${wipe ? 'Der jetzige Hof wird gelöscht. Das lässt sich nicht rückgängig machen.' : 'Löscht den jetzigen Hof'}</small></div>${wipe ? '<button class="act quiet" data-m="wipeNo">Behalten</button>' : ''}<button class="act ${wipe ? 'warn' : 'quiet'}" data-m="wipe">${wipe ? 'Löschen' : 'Neu anfangen'}</button></div>
-<div class="row"><div><small>${h ? h + ' Std. ' : ''}${Math.floor(t / 60) % 60} Min. gespielt, ${num(W.earned())} verdient, ${num(W.orders())} Bestellungen geliefert<br><span id="fps"></span></small></div></div>`;
+  const kept = await store.keep(), f = lastFile(), row = (t, d, b) => `<div class="row"><div><b>${t}</b><small>${d}</small></div>${b}</div>`, btn = (m, t, c = 'quiet') => `<button class="act ${c}" data-m="${m}">${t}</button>`;
+  const place = !saveOk ? 'Dieses Gerät lässt das Speichern gerade nicht zu. Sichere den Stand als Datei.'
+    : APPLE && !app() && !window.GAME_NO_SW ? 'Safari löscht den Stand, wenn du eine Weile nicht spielst. Tippe hier auf Sichern, leg das Spiel über Teilen auf den Home-Bildschirm und hol den Stand dort mit Laden zurück.'
+    : kept ? 'Wird laufend gespeichert. Der Browser räumt ihn nicht von sich aus auf.' : app() || window.GAME_NO_SW ? 'Wird laufend auf diesem Gerät gespeichert.' : 'Wird laufend gespeichert. Leg das Spiel auf den Home-Bildschirm, damit der Browser den Stand nicht aufräumt.';
+  $('menuRows').innerHTML = row('Ton', 'Geräusche beim Ernten und Verkaufen', btn('sound', sound.on ? 'Ein' : 'Aus')) + row('Spielstand', place, '')
+    + row('Sicherung', note || (f ? `Zuletzt am ${date(f)} als Datei gesichert.` : 'Noch keine Datei gesichert.') + ' Nur eine Datei übersteht auch das Löschen des Spiels.', btn('export', 'Sichern', W.played() > 3600 && Date.now() - f > 7 * DAY ? '' : 'quiet') + btn('import', 'Laden'))
+    + row('Frühere Stände', 'Ein Stand je Spieltag und vor jedem Neuanfang', btn('older', older ? 'Ausblenden' : 'Zeigen'))
+    + (older ? older.map((o, i) => row(`${date(o.time)}, ${clock(o.time)}`, `${span(o.played)} gespielt, ${num(o.earned)} verdient${o.why === 'vorher' ? ', vor einem Wechsel' : ''}`, `<button class="act quiet" data-o="${i}">Zurückholen</button>`)).join('') || row('Noch keine', 'Der erste kommt beim nächsten Start dazu.', '') : '')
+    + row('Neu anfangen', wipe ? (store.ready() ? 'Der jetzige Hof kommt zu den früheren Ständen.' : 'Der jetzige Hof wird gelöscht. Das lässt sich nicht rückgängig machen.') : 'Beginnt mit einem leeren Hof', (wipe ? btn('wipeNo', 'Behalten') : '') + btn('wipe', 'Neu anfangen', wipe ? 'warn' : 'quiet'))
+    + `<div class="row"><div><small>${span(W.played())} gespielt, ${num(W.earned())} verdient, ${num(W.orders())} Bestellungen geliefert<br><span id="fps"></span></small></div></div>`;
 }
-$('menuRows').onclick = e => {
-  const m = e.target.closest('[data-m]')?.dataset.m; if (!m) return; if (m === 'sound') { sound.on = !sound.on; try { localStorage.setItem('gaertnerei-ton', sound.on ? '1' : '0'); } catch {} }
-  if (m === 'export') { const name = `gaertnerei-${new Date().toISOString().slice(0, 10)}.txt`, text = store.toText(snapshot()); if (window.GAME_DOWNLOAD) return void window.GAME_DOWNLOAD(name, text); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
-  if (m === 'import') $('file').click(); if (m === 'wipeNo') wipe = false; else if (m === 'wipe') { if (wipe) { W.start(seed()); size(); applyZoom(); save(); wipe = false; plotText.length = 0; return sheet(null); } wipe = true; } else wipe = false; menu();
+/** Stand als Datei. Auf Touchgeräten über das Teilen-Menü, dort heisst das Ziel „In Dateien sichern“. */
+async function exportFile() {
+  const d = new Date(), name = `gaertnerei-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.txt`, text = store.toText(snapshot());
+  const done = () => { try { localStorage.setItem('gaertnerei-sicherung', Date.now()); } catch {} note = ''; remind(); };
+  if (window.GAME_DOWNLOAD) { await window.GAME_DOWNLOAD(name, text); return done(); }
+  const file = new File([text], name, { type: 'text/plain' });
+  if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [file] })) try { await navigator.share({ files: [file] }); return done(); } catch (e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); done();
+}
+/** Ersetzt den Hof. Der jetzige wandert vorher zu den früheren Ständen. */
+async function swap(data) {
+  const now = snapshot(), p = W.played(), m = W.earned(); let ok = false; try { ok = restore(data); } catch {} if (!ok) { restore(now); return false; }
+  if (p > 60) await store.stash('vorher', now, p, m); size(); applyZoom(); plotText.length = 0; save(); older = null; note = ''; sheet(null); return true;
+}
+$('menuRows').onclick = async e => {
+  const o = e.target.closest('[data-o]'); if (o) { if (!await swap(older[+o.dataset.o].data)) { note = 'Dieser Stand lässt sich nicht lesen. Dein jetziger Hof ist unverändert.'; menu(); } return; }
+  const m = e.target.closest('[data-m]')?.dataset.m; if (!m) return; const sure = wipe; wipe = false; note = '';
+  if (m === 'sound') { sound.on = !sound.on; try { localStorage.setItem('gaertnerei-ton', sound.on ? '1' : '0'); } catch {} }
+  if (m === 'export') await exportFile(); if (m === 'import') $('file').click(); if (m === 'older') older = older ? null : await store.history();
+  if (m === 'wipe') { if (sure) { if (W.played() > 60) await stash('vorher'); W.start(seed()); size(); applyZoom(); save(); older = null; plotText.length = 0; return sheet(null); } wipe = true; } menu();
 };
-$('file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; let ok = false; try { ok = restore(store.fromText((await f.text()).trim())); } catch {} if (ok) { save(); sheet(null); } else { await menu(); $('wipeText').closest('.row').previousElementSibling.querySelector('small').textContent = 'Diese Datei ist keine gültige Sicherung. Dein jetziger Hof ist unverändert.'; } };
+$('file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; let ok = false; try { ok = await swap(store.fromText((await f.text()).trim())); } catch {} if (!ok) { note = 'Diese Datei ist keine gültige Sicherung. Dein jetziger Hof ist unverändert.'; menu(); } };
 try { sound.on = localStorage.getItem('gaertnerei-ton') !== '0'; } catch {}
 
 /* ---- Baumodus ---- */
@@ -159,6 +195,7 @@ for (const n of ['contextmenu', 'gesturestart', 'dblclick']) document.addEventLi
 /* ---- Hauptschleife ---- */
 let last = performance.now(), time = 0, saveT = 0, fN = 0, fT = 0, slow = 0, grid = 0, plotT = 0;
 function tick(now) {
+  if (stopped) return;
   const raw = (now - last) / 1000; last = now; const dt = Math.min(raw, .1); time += dt;
   let x = joy?.dx ?? 0, y = joy?.dy ?? 0; for (const k of keys) { x += DIR[k][0]; y += DIR[k][1]; } const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } W.input(x, y);
   W.frame(dt); const gm = W.ground_map(); if (gm) gl.setMap(u8(gm, 384 * 640 * 4)); const dn = W.decal_count(), dc = f32(W.decals(), dn * 8);
@@ -171,8 +208,8 @@ function tick(now) {
   if (raw < .25) { fN++; fT += raw; } if (fT > 2) { fps = Math.round(fN / fT); const el = $('fps'); if (el) el.textContent = `${fps} Bilder pro Sekunde, ${gl.stats.calls} Zeichenaufrufe, ${Math.round(gl.stats.tris / 1000)}k Dreiecke`; slow = fps < 52 ? slow + 1 : 0; if (slow > 1 && quality > .55) { quality = Math.max(.55, quality - .15); slow = 0; size(); } fN = fT = 0; }
   requestAnimationFrame(tick);
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) save(); else { last = performance.now(); fN = fT = 0; } }); addEventListener('pagehide', save);
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(); else { if (!stopped && W.played() > 60) stash('tag'); last = performance.now(); fN = fT = 0; } }); addEventListener('pagehide', save);
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); save(); saveOff = true; }); canvas.addEventListener('webglcontextrestored', () => location.reload());
 window.__game = { W, gl, save, get hud() { return readHud(); } };
-$('top').hidden = false; requestAnimationFrame(t => { last = t; tick(t); $('boot').classList.add('off'); }); addEventListener('pointerup', () => { wake(); store.keep(); }, { once: true });
+$('top').hidden = false; remind(); setInterval(remind, 60000); if (!stopped) requestAnimationFrame(t => { last = t; tick(t); $('boot').classList.add('off'); }); addEventListener('pointerup', () => { wake(); store.keep(); }, { once: true });
 if ('serviceWorker' in navigator && !window.GAME_NO_SW && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) navigator.serviceWorker.register('sw.js').catch(() => {});
