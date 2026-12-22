@@ -16,7 +16,7 @@ Voraussetzung: Rust mit `wasm32-unknown-unknown` und Node. Keine npm-Pakete.
 
 `node build.mjs artefakt` legt zusätzlich `dist-artefakt/` an: die Fassung für ein Claude-Artefakt, ohne Service Worker und damit ohne Offline-Modus.
 
-Jeder Push auf `main` testet, baut und veröffentlicht `dist/` über GitHub Pages (`.github/workflows/pages.yml`).
+`node build.mjs pages` testet, baut und veröffentlicht `dist/` als Branch `gh-pages` auf GitHub Pages. Geräte mit installiertem Spiel laden die neue Fassung im Hintergrund, sie gilt ab dem nächsten vollständigen Neustart.
 
 ## Aufbau
 
