@@ -26,10 +26,12 @@
   <p id="hint" hidden></p>
   <nav class="dock" id="dock" hidden>
     <button class="big" id="bGear"><img alt="">Ausrüstung</button>
+    <button class="big" id="bSort" hidden><img alt="">Sorten</button>
     <button class="big" id="bHelp" hidden><img alt="">Helfer</button>
     <button class="big" id="bBuild" hidden><img alt="">Bauen</button>
   </nav>
   <section class="sheet" id="gear" aria-label="Ausrüstung"><header><h2>Ausrüstung</h2><button class="act quiet close">Schliessen</button></header><div class="rows" id="gearRows"></div></section>
+  <section class="sheet" id="sorts" aria-label="Sorten"><header><h2>Sorten</h2><button class="act quiet close">Schliessen</button></header><p id="fame"></p><div class="rows" id="sortRows"></div></section>
   <section class="sheet" id="help" aria-label="Helfer"><header><h2>Helfer</h2><button class="act" id="hire"></button><button class="act quiet close">Schliessen</button></header><div class="rows" id="helpRows"></div></section>
   <section class="sheet" id="menu" aria-label="Einstellungen"><header><h2>Einstellungen</h2><button class="act quiet close">Schliessen</button></header><div class="rows" id="menuRows"></div><input type="file" id="file" accept=".gaertnerei,.txt" hidden></section>
   <section class="sheet" id="build" aria-label="Baumodus"><div class="tools" id="tools"></div><div class="foot"><p id="cost"></p><button class="act quiet" id="undo">Zurück</button><button class="act" id="ok">Bauen</button><button class="act quiet" id="buildX">Fertig</button></div></section>

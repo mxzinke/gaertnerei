@@ -3,12 +3,21 @@ import { MESH } from './mesh.js';
 import * as store from './store.js';
 import { sound, wake, play } from './sound.js';
 
-const $ = id => document.getElementById(id), num = n => Math.floor(n).toLocaleString('de-CH');
+const $ = id => document.getElementById(id), UNITS = ['Mio.', 'Mrd.', 'Bio.', 'Brd.', 'Trill.', 'Trd.', 'Quadr.', 'Qdrd.', 'Quint.', 'Qntd.', 'Sext.', 'Sxtd.'];
+/** 12'345, ab einer Million kurz: 1,23 Mio. */
+const num = n => {
+  n = Math.floor(n); if (n < 1e6) return n.toLocaleString('de-CH'); const e = Math.floor(Math.log10(n) + 1e-9), k = Math.floor(e / 3) - 2;
+  if (k >= UNITS.length) { const m = Math.floor(n / 10 ** e * 100 + 1e-6) / 100; return m.toFixed(2).replace('.', ',') + ' · 10' + [...String(e)].map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c]).join(''); }
+  const v = n / 1000 ** (k + 2), d = v < 10 ? 2 : v < 100 ? 1 : 0; return (Math.floor(v * 10 ** d + 1e-6) / 10 ** d).toFixed(d).replace('.', ',') + ' ' + UNITS[k];
+};
 const stage = $('stage'), canvas = $('c');
-const ITEMS = ['I_TULIP', 'I_SUN', 'I_WHEAT', 'I_TOMATO', 'I_LAV', 'I_PUMPKIN', 'I_EGG', 'I_MILK', 'I_FLOUR'];
-const SITES = [['Tulpen', 'I_TULIP'], ['Sonnenblumen', 'I_SUN'], ['Weizen', 'I_WHEAT'], ['Tomaten', 'I_TOMATO'], ['Hühner', 'hen'], ['Lavendel', 'I_LAV'], ['Kühe', 'cow'], ['Mühle', 'mill'], ['Kürbisse', 'I_PUMPKIN'], ['Weizen hinten', 'I_WHEAT']];
-const PLOTS = [null, [1], ['Helfer', 'helper'], [2], ['Kassier', 'REGISTER'], ['Grösserer Stand', 'STAND_S'], [3], ['Mehr Land', 'K_FIELD'], [4], [5], ['Noch grösser', 'STAND_S'], ['Mehr Land', 'K_FIELD'], [6], [7], ['Mehr Land', 'K_FIELD'], [8], [9]].map(p => p && (p.length === 1 ? SITES[p[0]] : p));
-const HINTS = ['', 'Lauf durch die Blumen. Geerntet wird von selbst.', 'Bring die Ernte hinter die Theke.', 'Hol dir das Geld neben der Theke.', 'Bleib auf dem markierten Feld stehen, um es zu kaufen.', 'Der Stand ist voll. Bring den Rest auf den Kompost, das düngt deine Beete.'];
+const ITEMS = ['I_TULIP', 'I_SUN', 'I_WHEAT', 'I_TOMATO', 'I_LAV', 'I_PUMPKIN', 'I_EGG', 'I_MILK', 'I_FLOUR', 'I_BREAD', 'I_APPLE', 'I_HONEY', 'I_CAKE'];
+const NAMES = ['Tulpen', 'Sonnenblumen', 'Weizen', 'Tomaten', 'Lavendel', 'Kürbisse', 'Eier', 'Milch', 'Mehl', 'Brot', 'Äpfel', 'Honig', 'Torten'];
+const SITES = [['Tulpen', 'I_TULIP'], ['Sonnenblumen', 'I_SUN'], ['Weizen', 'I_WHEAT'], ['Tomaten', 'I_TOMATO'], ['Hühner', 'hen'], ['Lavendel', 'I_LAV'], ['Kühe', 'cow'], ['Mühle', 'mill'], ['Kürbisse', 'I_PUMPKIN'], ['Weizen hinten', 'I_WHEAT'], ['Bäckerei', 'BAKERY'], ['Äpfel', 'tree'], ['Konditorei', 'PATISSERIE'], ['Bienen', 'HIVE']];
+/** Ware je Standort. */
+const SITE_ITEM = [0, 1, 2, 3, 6, 4, 7, 8, 5, 2, 9, 10, 12, 11];
+const PLOTS = [null, [1], ['Helfer', 'helper'], [2], ['Kassier', 'REGISTER'], ['Grösserer Stand', 'STAND_S'], [3], ['Mehr Land', 'K_FIELD'], [4], [5], ['Noch grösser', 'STAND_S'], ['Mehr Land', 'K_FIELD'], [6], [7], ['Mehr Land', 'K_FIELD'], [8], [9], ['Lieferwagen', 'VAN'], ['Mehr Land', 'K_FIELD'], [10], [11], ['Riesiger Stand', 'STAND_S'], ['Mehr Land', 'K_FIELD'], [12], [13]].map(p => p && (p.length === 1 ? SITES[p[0]] : p));
+const HINTS = ['', 'Lauf durch die Blumen. Geerntet wird von selbst.', 'Bring die Ernte hinter die Theke.', 'Hol dir das Geld neben der Theke.', 'Bleib auf dem markierten Feld stehen, um es zu kaufen.', 'Der Stand ist voll. Bring den Rest auf den Kompost, das düngt deine Beete.', 'Der Lieferwagen zahlt dreifach. Bring alles zum Ladeplatz.'];
 const GEAR = [['Korb', 'K_BASKET', v => `Platz für ${v} Waren`], ['Sichel', 'K_SICKLE', v => `Erntet ${v.toFixed(1).replace('.', ',')} m weit`], ['Stiefel', 'K_BOOTS', v => `Tempo ${Math.round(v)} %`]];
 const TOOLS = [['Fliessband', 'belt', 15], ['Lagerkiste', 'CRATE', 150], ['Regner', 'sprinkler', 90], ['Abreissen', 'K_TRASH', null]];
 
@@ -38,18 +47,20 @@ const SPECIAL = {
   hen: [[['HEN_BODY', at(0, 0, 0)], ['HEN_HEAD', at(0, .5, .17)], ['HEN_LEG', at(.08, .16, 0)], ['HEN_LEG', at(-.08, .16, 0)]], { yaw: .75, pitch: .25 }],
   cow: [[['COW_HEAD', at(0, 0, 0)]], { yaw: .45, pitch: .2 }], mill: [[['MILL', at(0, 0, 0)], ['SAILS', at(0, 3.38, 1.3, .92)]], { yaw: .35, pitch: .2 }],
   belt: [[['BELT', at(0, 0, 0)], ['CHEVRON', at(0, .385, -.2)], ['CHEVRON', at(0, .385, .25)]], { yaw: .9, pitch: .65 }], sprinkler: [[['SPRINKLER', at(0, 0, 0)], ['SPR_HEAD', at(0, .75, 0)]], {}],
+  tree: [[['APPLE_TREE', at(0, 0, 0)], ['APPLES', at(0, 0, 0)]], { yaw: .4, pitch: .45 }],
   flowers: [[['SUNFLOWER', at(0, 0, 0)], ['TULIP', at(-.36, 0, .22, 1.15), lin(0xf4456c)], ['TULIP', at(.36, 0, .24, 1.05), lin(0xffffff)]], { yaw: .2, pitch: .3 }],
   COIN: [[['COIN', at(0, 0, 0)]], { yaw: .32, pitch: .22, fill: .98 }], K_SICKLE: [[['K_SICKLE', at(0, 0, 0)]], { yaw: -.3, pitch: .18, fill: .94 }], K_HAMMER: [[['K_HAMMER', at(0, 0, 0)]], { yaw: .4, pitch: .2 }], K_FIELD: [[['K_FIELD', at(0, 0, 0)]], { yaw: .5, pitch: .5 }], I_SUN: [[['I_SUN', at(0, 0, 0)]], { yaw: .3, pitch: .95 }],
 };
 const icons = {}, icon = (k, size = 176) => icons[k + size] ??= (() => { const [parts, view] = SPECIAL[k] ?? [[[k, at(0, 0, 0)]], { yaw: .5, pitch: .5 }]; const c = gl.icon(parts.map(([m, x, t]) => [MESH[m], x, t]), size, view); c.url = c.toDataURL(); return c; })();
 const src = k => icon(k).url; window.__icon = icon;
 $('money').firstElementChild.src = src('COIN');
-stage.style.setProperty('--coin', `url("${src('COIN')}")`); $('load').firstElementChild.src = src('K_BASKET'); $('bGear').firstElementChild.src = src('K_BOOTS'); $('bHelp').firstElementChild.src = src('helper'); $('bBuild').firstElementChild.src = src('K_HAMMER');
+stage.style.setProperty('--coin', `url("${src('COIN')}")`); $('load').firstElementChild.src = src('K_BASKET'); $('bGear').firstElementChild.src = src('K_BOOTS'); $('bHelp').firstElementChild.src = src('helper'); $('bSort').firstElementChild.src = src('flowers'); $('bBuild').firstElementChild.src = src('K_HAMMER');
 
 /* ---- Beschriftung der Bauplätze ---- */
-gl.setAtlas(320, 320, 5, 4); const plotText = [];
+gl.setAtlas(320, 320, 5, 5); const plotText = [];
 function drawPlot(i, price) {
   if (plotText[i] === price) return; plotText[i] = price; const c = drawPlot.c ??= Object.assign(document.createElement('canvas'), { width: 320, height: 320 }), g = c.getContext('2d'); g.clearRect(0, 0, 320, 320); const [name, k] = PLOTS[i];
+  if (price < 0) { g.globalAlpha = .9; g.drawImage(icon('CRATE'), 90, 40, 140, 140); g.globalAlpha = 1; g.textAlign = 'center'; g.lineJoin = 'round'; g.strokeStyle = '#1d4428'; g.fillStyle = '#fff'; g.lineWidth = 9; g.font = '800 46px Grandstander'; g.strokeText('Ladeplatz', 160, 246); g.fillText('Ladeplatz', 160, 246); return gl.setCell(i, c); }
   g.drawImage(icon(k), 82, 6, 156, 156); g.textAlign = 'center'; g.lineJoin = 'round'; g.strokeStyle = '#1d4428'; g.fillStyle = '#fff'; g.lineWidth = 11; g.font = '800 72px Grandstander'; g.strokeText(num(price), 160, 226); g.fillText(num(price), 160, 226); let s = 40; g.lineWidth = 8; do g.font = `700 ${s}px Grandstander`; while (g.measureText(name).width > 296 && s-- > 20); g.strokeText(name, 160, 280); g.fillText(name, 160, 280); gl.setCell(i, c);
 }
 
@@ -57,10 +68,10 @@ function drawPlot(i, price) {
 let quality = 1, building = false, zoom = 1, hudKey = '', hud = {};
 function size() { const w = stage.clientWidth, h = stage.clientHeight, d = Math.min(devicePixelRatio || 1, 2) * quality; canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); W.resize(w, h); }
 new ResizeObserver(size).observe(stage); size();
-const readHud = () => { const h = f32(W.hud(), 45); return { n: h[0], cap: h[1], hint: h[2], stockCap: h[3], helpers: h[4], hired: h[5] > 0, gear: [h[6], h[7], h[8]], help: Array.from({ length: 8 }, (_, i) => [h[9 + i * 2], h[10 + i * 2]]), open: Array.from({ length: 10 }, (_, i) => h[25 + i] > 0), stock: Array.from({ length: 9 }, (_, i) => h[35 + i]) }; };
+const readHud = () => { const h = f32(W.hud(), 78); return { n: h[0], cap: h[1], hint: h[2], stockCap: h[3], helpers: h[4], hired: h[5] > 0, gear: [h[6], h[7], h[8]], help: Array.from({ length: 14 }, (_, i) => [h[9 + i * 2], h[10 + i * 2]]), open: Array.from({ length: 14 }, (_, i) => h[37 + i] > 0), stock: Array.from({ length: 13 }, (_, i) => h[51 + i]), level: Array.from({ length: 13 }, (_, i) => h[64 + i]), fame: h[77] }; };
 function showHud() {
-  hud = readHud(); const m = W.money(), hint = building || openSheet ? 0 : hud.hint; const k = [m, hud.n, hud.cap, hint, hud.hired, hud.open[2], building, openSheet].join(); if (k === hudKey) return; hudKey = k;
-  $('money').lastElementChild.textContent = num(m); $('load').lastElementChild.textContent = `${hud.n}/${hud.cap}`; $('load').classList.toggle('max', hud.n >= hud.cap); $('hint').hidden = !hint; $('hint').textContent = HINTS[hint]; $('bHelp').hidden = !hud.hired; $('bBuild').hidden = !hud.open[2]; $('dock').hidden = building || !!openSheet; if (openSheet && openSheet !== 'menu') refreshSheet();
+  hud = readHud(); const m = W.money(), hint = building || openSheet ? 0 : hud.hint; const k = [m, hud.n, hud.cap, hint, hud.hired, hud.open[2], hud.fame, building, openSheet].join(); if (k === hudKey) return; hudKey = k;
+  $('money').lastElementChild.textContent = num(m); $('load').lastElementChild.textContent = `${hud.n}/${hud.cap}`; $('load').classList.toggle('max', hud.n >= hud.cap); $('hint').hidden = !hint; $('hint').textContent = HINTS[hint]; $('bHelp').hidden = !hud.hired; $('bBuild').hidden = !hud.open[2]; $('bSort').hidden = !hud.open[2]; $('dock').hidden = building || !!openSheet; if (openSheet && openSheet !== 'menu') refreshSheet();
 }
 const pool = new Map(); let stampNo = 0;
 function showLabels() {
@@ -68,20 +79,24 @@ function showLabels() {
   const n = W.label_count(), l = f32(W.labels(), n * 8);
   for (let i = 0; i < n; i++) {
     const o = i * 8, kind = l[o], key = kind + '-' + l[o + 5]; let e = pool.get(key);
-    if (!e) { const el = document.createElement('div'); if (kind === 1) { el.className = 'bubble'; const im = new Image(); im.src = src(ITEMS[l[o + 3]]); im.alt = ''; el.append(im, document.createElement('span')); } else if (kind === 2) { el.className = 'float'; el.textContent = '+' + num(l[o + 3]); } else { el.className = 'full'; el.textContent = 'Lager voll'; } $('over').append(el); pool.set(key, e = { el, v: null, w: null }); }
-    e.stamp = stampNo; if (kind === 1) { if (e.v !== l[o + 4]) e.el.lastElementChild.textContent = e.v = l[o + 4]; if (e.w !== l[o + 6]) e.el.classList.toggle('none', !(e.w = l[o + 6])); } else if (kind === 2) e.el.style.opacity = l[o + 6];
+    if (!e) { const el = document.createElement('div'); if (kind === 1 || kind === 4) { el.className = kind === 4 ? 'bubble order' : 'bubble'; const im = new Image(); im.src = src(ITEMS[l[o + 3]]); im.alt = ''; el.append(im, document.createElement('span')); } else if (kind === 5) { el.className = 'bubble pay'; const im = new Image(); im.src = src('COIN'); im.alt = ''; el.append(im, document.createElement('span')); el.lastChild.textContent = num(l[o + 3]); } else if (kind === 2) { el.className = 'float'; el.textContent = '+' + num(l[o + 3]); } else { el.className = 'full'; el.textContent = 'Lager voll'; } $('over').append(el); pool.set(key, e = { el, v: null, w: null }); }
+    e.stamp = stampNo; if (kind === 4) { const s = l[o + 4]; if (e.v !== s) e.el.lastElementChild.textContent = e.v = s; } if (kind === 1) { if (e.v !== l[o + 4]) e.el.lastElementChild.textContent = e.v = l[o + 4]; if (e.w !== l[o + 6]) e.el.classList.toggle('none', !(e.w = l[o + 6])); } else if (kind === 2) e.el.style.opacity = l[o + 6];
     e.el.style.transform = `translate3d(${l[o + 1].toFixed(1)}px,${l[o + 2].toFixed(1)}px,0) translate(-50%,-100%) scale(${k})`;
   }
   for (const [id, e] of pool) if (e.stamp !== stampNo) { e.el.remove(); pool.delete(id); }
 }
 
 /* ---- Menüs ---- */
-let openSheet = null; const sheet = k => { for (const s of ['gear', 'help', 'menu']) $(s).classList.toggle('open', s === k); openSheet = k; hudKey = ''; if (k) refreshSheet(); if (k === 'menu') menu(); };
-document.querySelectorAll('.close').forEach(b => b.onclick = () => sheet(null)); $('bGear').onclick = () => sheet('gear'); $('bHelp').onclick = () => sheet('help'); $('bMenu').onclick = () => { if (building) setBuild(false); sheet(openSheet === 'menu' ? null : 'menu'); };
+let openSheet = null; const sheet = k => { for (const s of ['gear', 'sorts', 'help', 'menu']) $(s).classList.toggle('open', s === k); openSheet = k; hudKey = ''; if (k) refreshSheet(); if (k === 'menu') menu(); };
+document.querySelectorAll('.close').forEach(b => b.onclick = () => sheet(null)); $('bGear').onclick = () => sheet('gear'); $('bHelp').onclick = () => sheet('help'); $('bSort').onclick = () => sheet('sorts'); $('bMenu').onclick = () => { if (building) setBuild(false); sheet(openSheet === 'menu' ? null : 'menu'); };
 let sheetKey = '';
 function refreshSheet() {
   const m = W.money(); if (openSheet === 'gear') {
     const h = GEAR.map(([n, k, f], i) => { const l = hud.gear[i], c = W.gear_cost(i); return `<div class="row"><img src="${src(k)}" alt=""><div><b>${n}, Stufe ${l + 1}</b><small>${f(W.gear_value(i, l))}${c ? `<br>Nächste Stufe: ${f(W.gear_value(i, l + 1))}` : ''}</small></div><button class="act${c ? ' price' : ''}" data-g="${i}" aria-label="${c ? n + ' verbessern für ' + num(c) : n + ' fertig'}" ${!c || c > m ? 'disabled' : ''}>${c ? num(c) : 'Fertig'}</button></div>`; }).join(''); if (h !== sheetKey) $('gearRows').innerHTML = sheetKey = h;
+  } else if (openSheet === 'sorts') {
+    $('fame').textContent = hud.fame ? `Ruf ${num(hud.fame)}: alles bringt ${num(hud.fame * 2)} % mehr. Jede Bestellung am Lieferwagen steigert ihn.` : 'Veredelte Sorten bringen mehr Geld. Jede 25. Stufe verdoppelt den Preis.';
+    const own = NAMES.map((n, i) => [n, i]).filter(([, i]) => SITE_ITEM.some((it, s) => it === i && hud.open[s])).reverse();
+    const h = own.map(([n, i]) => { const l = hud.level[i], c = W.level_price(i), left = 25 - l % 25; return `<div class="row"><img src="${src(ITEMS[i])}" alt=""><div><b>${n}, Stufe ${l + 1}</b><small>${num(W.item_price(i, 0))} pro Stück, danach ${num(W.item_price(i, 1))}<br>${left === 1 ? 'Nächste Stufe verdoppelt den Preis' : `Preis verdoppelt sich in ${left} Stufen`}</small><i class="bar"><i style="width:${(l % 25) * 4}%"></i></i></div><button class="act price" data-l="${i}" aria-label="${n} veredeln für ${num(c)}" ${!c || c > m ? 'disabled' : ''}>${c ? num(c) : 'Fertig'}</button></div>`; }).join(''); if (h !== sheetKey) { const t = $('sortRows').scrollTop; $('sortRows').innerHTML = sheetKey = h; $('sortRows').scrollTop = t; }
   } else if (openSheet === 'help') {
     const c = W.helper_cost(); $('hire').hidden = !c; $('hire').disabled = c > m; $('hire').textContent = `Einstellen ${num(c)}`; $('hire').classList.add('price');
     const h = Array.from({ length: hud.helpers }, (_, i) => { const [job, lv] = hud.help[i], t = W.train_cost(i); const jobs = SITES.map(([n, k], j) => hud.open[j] ? `<button data-h="${i}" data-j="${j}" aria-pressed="${job === j}" aria-label="${n}"><img src="${src(k)}" alt=""></button>` : '').join(''); return `<div class="row"><img src="${src('helper')}" alt=""><div><b>${SITES[job] ? SITES[job][0] : 'Macht Pause'}, Stufe ${lv + 1}</b><div class="jobs">${jobs}<button data-h="${i}" data-j="255" aria-pressed="${job === 255}">Pause</button></div></div><button class="act${t ? ' price' : ''}" data-t="${i}" ${!t || t > m ? 'disabled' : ''}>${t ? 'Schulen ' + num(t) : 'Profi'}</button></div>`; }).join(''); if (h !== sheetKey) $('helpRows').innerHTML = sheetKey = h;
@@ -89,6 +104,7 @@ function refreshSheet() {
 }
 const act = f => { f(); hud = readHud(); hudKey = ''; if (openSheet) refreshSheet(); save(); };
 $('gearRows').onclick = e => { const b = e.target.closest('[data-g]'); if (b) act(() => W.buy_gear(+b.dataset.g)); };
+$('sortRows').onclick = e => { const b = e.target.closest('[data-l]'); if (b) act(() => W.level_up(+b.dataset.l)); };
 $('hire').onclick = () => act(() => W.hire());
 $('helpRows').onclick = e => { const t = e.target.closest('[data-t]'), j = e.target.closest('[data-j]'); if (t) act(() => W.train(+t.dataset.t)); if (j) act(() => W.assign(+j.dataset.h, +j.dataset.j)); };
 let fps = 0, wipe = false;
@@ -98,7 +114,7 @@ async function menu() {
 <div class="row"><div><b>Spielstand</b><small>${!saveOk ? 'Dieses Gerät lässt das Speichern gerade nicht zu. Sichere den Stand als Datei.' : kept || app || window.GAME_NO_SW ? 'Wird laufend auf diesem Gerät gespeichert.' : 'Wird laufend auf diesem Gerät gespeichert. Leg das Spiel auf den Home-Bildschirm, damit der Browser den Stand nicht aufräumt.'}</small></div></div>
 <div class="row"><div><b>Sicherung</b><small>Stand als Datei speichern oder zurückholen</small></div><button class="act quiet" data-m="export">Sichern</button><button class="act quiet" data-m="import">Laden</button></div>
 <div class="row"><div><b>Neu anfangen</b><small id="wipeText">${wipe ? 'Der jetzige Hof wird gelöscht. Das lässt sich nicht rückgängig machen.' : 'Löscht den jetzigen Hof'}</small></div>${wipe ? '<button class="act quiet" data-m="wipeNo">Behalten</button>' : ''}<button class="act ${wipe ? 'warn' : 'quiet'}" data-m="wipe">${wipe ? 'Löschen' : 'Neu anfangen'}</button></div>
-<div class="row"><div><small>${h ? h + ' Std. ' : ''}${Math.floor(t / 60) % 60} Min. gespielt, ${num(W.earned())} verdient<br><span id="fps"></span></small></div></div>`;
+<div class="row"><div><small>${h ? h + ' Std. ' : ''}${Math.floor(t / 60) % 60} Min. gespielt, ${num(W.earned())} verdient, ${num(W.orders())} Bestellungen geliefert<br><span id="fps"></span></small></div></div>`;
 }
 $('menuRows').onclick = e => {
   const m = e.target.closest('[data-m]')?.dataset.m; if (!m) return; if (m === 'sound') { sound.on = !sound.on; try { localStorage.setItem('gaertnerei-ton', sound.on ? '1' : '0'); } catch {} }
@@ -145,11 +161,11 @@ let last = performance.now(), time = 0, saveT = 0, fN = 0, fT = 0, slow = 0, gri
 function tick(now) {
   const raw = (now - last) / 1000; last = now; const dt = Math.min(raw, .1); time += dt;
   let x = joy?.dx ?? 0, y = joy?.dy ?? 0; for (const k of keys) { x += DIR[k][0]; y += DIR[k][1]; } const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } W.input(x, y);
-  W.frame(dt); const gm = W.ground_map(); if (gm) gl.setMap(u8(gm, 384 * 512 * 4)); const dn = W.decal_count(), dc = f32(W.decals(), dn * 8);
+  W.frame(dt); const gm = W.ground_map(); if (gm) gl.setMap(u8(gm, 384 * 640 * 4)); const dn = W.decal_count(), dc = f32(W.decals(), dn * 8);
   if (now - plotT > 90) { plotT = now; for (let i = 0; i < dn; i++) drawPlot(dc[i * 8 + 4], dc[i * 8 + 6]); }
   grid += ((building ? 1 : 0) - grid) * Math.min(1, dt * 8); const s = building ? W.build_state() : 0;
   gl.frame({ inst: f32(W.instances(), W.instance_count() * 16), draws: u32(W.draws(), W.draw_count() * 4), vp: f32(W.view_matrix(), 16), sunVP: f32(W.sun_matrix(), 16), eye: f32(W.eye(), 3), decals: dc, grid: grid < .01 ? 0 : grid, time, ghostOk: s === 1 || s === 4 });
-  for (let e; (e = W.event());) { play(e); if (e === 3) { const m = $('money'); m.classList.remove('bump'); void m.offsetWidth; m.classList.add('bump'); } if (e === 5 || e === 6) saveT = 99; }
+  for (let e; (e = W.event());) { play(e); if (e === 3) { const m = $('money'); m.classList.remove('bump'); void m.offsetWidth; m.classList.add('bump'); } if (e === 5 || e === 6 || e === 8) saveT = 99; }
   showHud(); showLabels(); if ((saveT += raw) > 8) { saveT = 0; save(); }
   // Auflösung senken, wenn das Gerät nicht mitkommt
   if (raw < .25) { fN++; fT += raw; } if (fT > 2) { fps = Math.round(fN / fT); const el = $('fps'); if (el) el.textContent = `${fps} Bilder pro Sekunde, ${gl.stats.calls} Zeichenaufrufe, ${Math.round(gl.stats.tris / 1000)}k Dreiecke`; slow = fps < 52 ? slow + 1 : 0; if (slow > 1 && quality > .55) { quality = Math.max(.55, quality - .15); slow = 0; size(); } fN = fT = 0; }

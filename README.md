@@ -9,6 +9,7 @@ Gärtnerei-Aufbauspiel fürs Tablet im Hochformat. Läuft als PWA komplett offli
 ```sh
 node build.mjs serve        # baut nach dist/ und startet http://localhost:8080
 cargo test --release -p engine
+STUNDEN=40 cargo test --release -p engine bot_ -- --nocapture # Testspieler: Tempo und Endlosphase prüfen
 cargo run --release -p bake # nur nötig, wenn sich 3D-Modelle ändern
 ```
 
@@ -35,13 +36,16 @@ Die Engine schreibt pro Bild alle Instanzen in den WASM-Speicher. Der Renderer l
 - Kunden warten beliebig lange. Wer schnell bedient wird, gibt Trinkgeld.
 - Geld sammelt man selbst ein, bis es einen Kassier gibt.
 - Jeder Helfer bekommt ein Beet, einen Stall oder die Mühle zugewiesen und kann geschult werden.
-- Die Mühle macht aus 2 Weizen 1 Mehl.
+- Mühle: 2 Weizen werden 1 Mehl. Bäckerei: 2 Mehl werden 1 Brot. Konditorei: 2 Mehl, 2 Eier und 1 Milch werden 1 Torte. Zutaten kommen auf die Paletten vor dem Haus, von Hand, per Band oder durch Helfer.
+- Helfer beliefern der Reihe nach Lieferwagen, Maschinen und Stand, je nachdem, wo etwas fehlt.
+- Der Lieferwagen zahlt den dreifachen Preis. Jede Bestellung steigert den Ruf: 2 % mehr auf alles.
+- Jede Sorte lässt sich ohne Ende veredeln: 15 % mehr je Stufe, jede 25. Stufe verdoppelt. Preise und Kosten stehen unten in `world.rs`.
 - Ist der Stand für eine Ware voll, wird sie nicht mehr geerntet (Weizen schon, sobald die Mühle steht). Was schon im Korb liegt, nimmt der Kompost neben dem Stand. Jede Ware dort lässt alle Beete ein Stück wachsen.
 - Bei geschlossenem Spiel steht alles still.
 
 ## Spielstand
 
-`store.js` schreibt abwechselnd in zwei IndexedDB-Plätze und zusätzlich nach localStorage. Das Format beginnt mit `GS` und einer Versionsnummer. Bei Änderungen am Format die Version erhöhen und alte Stände in `Game::load` weiter lesen. Die Reihenfolge in `SITES`, `UNLOCKS` und `ITEM` ist Teil des Formats: nur hinten anfügen.
+`store.js` schreibt abwechselnd in zwei IndexedDB-Plätze und zusätzlich nach localStorage. Das Format beginnt mit `GS` und einer Versionsnummer (jetzt 2, Version 1 wird noch gelesen). Bei Änderungen am Format die Version erhöhen und alte Stände in `Game::load` weiter lesen. Die Reihenfolge in `SITES`, `UNLOCKS` und `ITEM` ist Teil des Formats: nur hinten anfügen.
 
 ## Schrift
 

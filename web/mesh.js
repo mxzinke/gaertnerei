@@ -110,4 +110,5 @@ export const MESH = {
   I_APPLE: 107,
   I_HONEY: 108,
   I_CAKE: 109,
+  APPLES: 110,
 };

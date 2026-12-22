@@ -38,8 +38,14 @@ api! {
     fn money() -> f64 { app().g.money.floor() }
     fn earned() -> f64 { app().g.earned }
     fn played() -> f64 { app().g.played }
-    /// Zustand für die Oberfläche: [getragen, Platz, Hinweis, Lagerplatz, Helferzahl, eingestellt?, Ausrüstung x3, dann je Helfer Aufgabe+Stufe, dann je Standort offen, dann je Ware Bestand]
-    fn hud() -> *const f32 { let a = app(); let g = &a.g; let mut h = vec![g.player.carry.len() as f32, cap(g.gear[0]) as f32, g.goal().map_or(0., |x| x.0 as f32), g.stock_cap() as f32, g.helpers.len() as f32, g.hired as u8 as f32]; h.extend(g.gear.map(|x| x as f32)); for i in 0..8 { let q = g.helpers.get(i); h.push(q.map_or(-1., |x| x.job as f32)); h.push(q.map_or(0., |x| x.level as f32)) } h.extend(g.sites.iter().map(|s| s.open as u8 as f32)); h.extend(g.stock.map(|x| x as f32)); a.hud = h; a.hud.as_ptr() }
+    /// Zustand für die Oberfläche: [getragen, Platz, Hinweis, Lagerplatz, Helferzahl, eingestellt?, Ausrüstung x3, dann je Helfer (14) Aufgabe+Stufe, dann je Standort offen, dann je Ware Bestand, dann je Ware Stufe, zuletzt Ruf]
+    fn hud() -> *const f32 { let a = app(); let g = &a.g; let mut h = vec![g.player.carry.len() as f32, cap(g.gear[0]) as f32, g.goal().map_or(0., |x| x.0 as f32), g.stock_cap() as f32, g.helpers.len() as f32, g.hired as u8 as f32]; h.extend(g.gear.map(|x| x as f32)); for i in 0..HELPER_COST.len() { let q = g.helpers.get(i); h.push(q.map_or(-1., |x| x.job as f32)); h.push(q.map_or(0., |x| x.level as f32)) } h.extend(g.sites.iter().map(|s| s.open as u8 as f32)); h.extend(g.stock.map(|x| x as f32)); h.extend(g.level.map(|x| x as f32)); h.push(g.fame as f32); a.hud = h; a.hud.as_ptr() }
+    /// Sorten veredeln: Preis je Stück bei `up` zusätzlichen Stufen, Kosten und Kauf der nächsten Stufe.
+    fn item_price(i: usize, up: u32) -> f64 { let g = &app().g; price(i as u8, g.level[i] + up) * g.bonus() }
+    fn level_price(i: usize) -> f64 { let l = app().g.level[i]; if l >= MAX_LEVEL { 0. } else { level_cost(i as u8, l) } }
+    fn level_up(i: usize) -> u32 { let c = level_price(i); let g = &mut app().g; if c == 0. || g.money < c { return 0 } g.money -= c; g.level[i] += 1; g.events.push(if g.level[i] % 25 == 0 { EV_UNLOCK } else { EV_BUILD }); 1 }
+    fn orders() -> f64 { app().g.fame as f64 }
+    fn order_reward() -> f64 { let g = &app().g; g.order.as_ref().filter(|o| o.phase == 1).map_or(0., |o| g.reward(o)) }
     fn gear_cost(k: usize) -> u32 { let l = app().g.gear[k] as usize; GEAR_COST[k].get(l).copied().unwrap_or(0) }
     fn gear_value(k: usize, l: u32) -> f32 { let l = l as u8; match k { 0 => cap(l) as f32, 1 => reach(l), _ => speed(l) / speed(0) * 100. } }
     fn buy_gear(k: usize) -> u32 { let c = gear_cost(k); let g = &mut app().g; if c == 0 || g.money < c as f64 { return 0 } g.money -= c as f64; g.gear[k] += 1; g.events.push(EV_BUILD); 1 }
@@ -48,7 +54,7 @@ api! {
     fn train_cost(i: usize) -> u32 { let g = &app().g; g.helpers.get(i).and_then(|h| TRAIN_COST.get(h.level as usize)).copied().unwrap_or(0) }
     fn train(i: usize) -> u32 { let c = train_cost(i); let g = &mut app().g; if c == 0 || g.money < c as f64 { return 0 } g.money -= c as f64; g.helpers[i].level += 1; g.events.push(EV_BUILD); 1 }
     /// Aufgabe zuweisen: Standort oder 255 für Pause.
-    fn assign(i: usize, job: u32) { if let Some(h) = app().g.helpers.get_mut(i) { h.job = job as u8; h.full = !h.a.carry.is_empty(); h.fetch = false } }
+    fn assign(i: usize, job: u32) { if let Some(h) = app().g.helpers.get_mut(i) { h.job = job as u8; h.full = !h.a.carry.is_empty(); h.fetch = 255; h.to = Drop::None } }
 
     /* Baumodus */
     fn build_mode(on: u32) { let a = app(); a.g.building = on != 0; a.plan.clear(); a.v.pan = [a.g.player.x * 0.6, a.g.player.z + 1.5]; sync(a) }

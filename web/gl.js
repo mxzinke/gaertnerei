@@ -27,7 +27,7 @@ const SRC = {
   ground: [`layout(location=0) in vec2 aP; uniform mat4 uVP; out vec3 vP; void main() { vP = vec3(aP.x, 0., aP.y); gl_Position = uVP * vec4(vP, 1.); }`,
     LIGHT + `in vec3 vP; out vec4 o; uniform sampler2D uMap, uNoise; uniform float uGrid;
     void main() {
-      vec2 p = vP.xz; vec4 m = texture(uMap, (p - vec2(-24., -40.)) / vec2(48., 64.)); vec4 n1 = texture(uNoise, p * .031), n2 = texture(uNoise, p * .17), n3 = texture(uNoise, p * .61);
+      vec2 p = vP.xz; vec4 m = texture(uMap, (p - vec2(-24., -56.)) / vec2(48., 80.)); vec4 n1 = texture(uNoise, p * .031), n2 = texture(uNoise, p * .17), n3 = texture(uNoise, p * .61);
       float px = length(fwidth(p)); float farm = (m.r - .502) * 6.4 + (n2.r - .5) * .22, path = (m.g - .502) * 6.4 + (n2.g - .5) * .3 + (n3.r - .5) * .12; float e = px * 1.2 + .015;
       vec3 wild = mix(vec3(.044, .186, .047), vec3(.092, .255, .048), smoothstep(.3, .7, n1.r * .65 + n2.b * .35)); wild *= .93 + .14 * n3.g;
       vec2 k = floor(p / 2.); float chk = mod(k.x + k.y, 2.); vec3 lawn = mix(vec3(.125, .352, .068), vec3(.152, .394, .078), chk) * (.95 + .10 * n3.g) * (.94 + .12 * n1.g);
@@ -41,7 +41,7 @@ const SRC = {
         road = mix(road, vec3(.56, .51, .41), crossing * .83);
         road *= .75 + .25 * smoothstep(0., .32, 2.05 - abs(z - 18.));
         vec3 curb = vec3(.52, .49, .43) * (1. - .32 * smoothstep(.46, .5, abs(fract(p.x / 1.1) - .5))); float s = smoothstep(-e, e, z - 13.62); c = mix(c, slab, s); c = mix(c, curb, smoothstep(-e, e, z - 15.72)); c = mix(c, road, smoothstep(-e, e, z - 15.95)); c = mix(c, curb, smoothstep(-e, e, z - 20.05)); c = mix(c, wild, smoothstep(-e, e, z - 20.3)); }
-      if (uGrid > 0. && p.y < 9.5 && farm > 0.) { vec2 g = abs(fract(p + .5) - .5); float l = 1. - smoothstep(0., px * 1.4 + .012, min(g.x, g.y)); c = mix(c, vec3(.95, .25, .16), step(.5, texelFetch(uMap, ivec2((floor(p + .5) - vec2(-24., -40.)) * 8.), 0).b) * .22 * uGrid); c = mix(c, vec3(1.), l * .5 * uGrid); }
+      if (uGrid > 0. && p.y < 9.5 && farm > 0.) { vec2 g = abs(fract(p + .5) - .5); float l = 1. - smoothstep(0., px * 1.4 + .012, min(g.x, g.y)); c = mix(c, vec3(.95, .25, .16), step(.5, texelFetch(uMap, ivec2((floor(p + .5) - vec2(-24., -56.)) * 8.), 0).b) * .22 * uGrid); c = mix(c, vec3(1.), l * .5 * uGrid); }
       o = vec4(tone(light(c, vec3(0., 1., 0.), vP, 1. - m.a * .42, 0.)), 1.); }`],
   decal: [`layout(location=0) in vec2 aP; uniform mat4 uVP; uniform vec4 uRect; out vec2 vQ; void main() { vQ = aP * (uRect.zw * .5 + .1); gl_Position = uVP * vec4(uRect.x + vQ.x, .06, uRect.y + vQ.y, 1.); }`,
     `in vec2 vQ; out vec4 o; uniform vec4 uRect, uCell; uniform float uPaid, uTime; uniform sampler2D uText;
@@ -65,7 +65,7 @@ export class Renderer {
     this.floor = flat([-70, -90, -70, 60, 70, 60, -70, -90, 70, 60, 70, -90]); this.quad = flat([-1, -1, -1, 1, 1, 1, -1, -1, 1, 1, 1, -1]);
     this.shadowTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.shadowTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, 2048, 2048); for (const [k, v] of [[gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     this.shadowFbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.shadowTex, 0); gl.drawBuffers([gl.NONE]); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    this.noise = this.makeNoise(); this.map = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.map); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 384, 512); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    this.noise = this.makeNoise(); this.map = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.map); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 384, 640); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     this.inst = gl.createBuffer(); this.instCap = 0; this.time = 0; gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); this.stats = { calls: 0, tris: 0 };
   }
   makeNoise() { // kachelbares Rauschen in drei Kanälen
@@ -83,7 +83,7 @@ export class Renderer {
   upload(data) { const gl = this.gl; gl.bindBuffer(gl.ARRAY_BUFFER, this.inst); if (data.byteLength > this.instCap) { this.instCap = Math.ceil(data.byteLength * 1.5); gl.bufferData(gl.ARRAY_BUFFER, this.instCap, gl.DYNAMIC_DRAW); } gl.bufferSubData(gl.ARRAY_BUFFER, 0, data); }
   draw(d) { const gl = this.gl, m = this.models[d[0]], o = d[1] * 64; for (let i = 0; i < 4; i++) gl.vertexAttribPointer(3 + i, 4, gl.FLOAT, false, 64, o + i * 16); gl.drawElementsInstanced(gl.TRIANGLES, m.n, gl.UNSIGNED_INT, m.i * 4, d[2]); this.stats.calls++; this.stats.tris += m.n / 3 * d[2]; }
   use(k, vp, sunVP, eye) { const gl = this.gl, { p, u } = this.prog[k]; gl.useProgram(p); gl.uniformMatrix4fv(u.uVP, false, vp); if (u.uTime) gl.uniform1f(u.uTime, this.time); if (u.uSun) { gl.uniform3fv(u.uSun, SUN); gl.uniform3fv(u.uEye, eye); gl.uniformMatrix4fv(u.uSunVP, false, sunVP); gl.uniform1i(u.uShadow, 0); } return u; }
-  setMap(px) { const gl = this.gl; gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.map); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 384, 512, gl.RGBA, gl.UNSIGNED_BYTE, px); }
+  setMap(px) { const gl = this.gl; gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.map); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 384, 640, gl.RGBA, gl.UNSIGNED_BYTE, px); }
   setAtlas(w, h, cols, rows) { const gl = this.gl; this.atlas = { w, h, cols, rows, tex: gl.createTexture() }; gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.atlas.tex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w * cols, h * rows); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); }
   setCell(i, canvas) { const gl = this.gl, a = this.atlas; gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, a.tex); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texSubImage2D(gl.TEXTURE_2D, 0, (i % a.cols) * a.w, (i / a.cols | 0) * a.h, gl.RGBA, gl.UNSIGNED_BYTE, canvas); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); }
   frame({ inst, draws, vp, sunVP, eye, decals, grid, time, ghostOk }) {
