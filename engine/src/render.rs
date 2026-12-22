@@ -69,7 +69,12 @@ impl View {
     fn person(&mut self, a: &Actor, t: f32, front_carry: bool, wave: f32) {
         if !self.seen(a.x, 0.8, a.z, 3.) { return }
         let l = &a.look; let k = (a.spd / 2.2).min(1.); let s = a.ph.sin(); let c = a.ph.cos(); let run = (a.spd / 4.5).min(1.); let idle = (t * 2.1 + a.x).sin(); let carry = !a.carry.is_empty();
-        let bob = (c.abs() - 0.5) * 0.05 * k + idle * 0.006 * (1. - k); let root = Mat::at(a.x, 0., a.z).ry(a.yaw).su(l.size);
+        let bob = (c.abs() - 0.5) * 0.05 * k + idle * 0.006 * (1. - k); let hero = l.kind == 0;
+        // Wartende schauen sich im Garten um. Laufrichtung und Waren bleiben unverändert.
+        let glance = if l.kind >= 3 && a.z > 12.35 {
+            (1. - k) * (t * 0.67 + a.x * 2. + l.style as f32).sin()
+        } else { 0. };
+        let root = Mat::at(a.x, 0., a.z).ry(a.yaw + glance * 0.86).su(l.size * if hero { 1.16 } else { 1. });
         let pants = l.pants; let skirt = l.kind == 5; let legc = if skirt { l.skin } else { pants }; let low = match l.kind { 0 => LEG_BOOT, 4 => LEG_SNEAK, _ => LEG_LOW }; let lowc = if l.kind == 0 { col(0x27b0a3) } else { legc };
         for (sd, sw) in [(-1f32, s), (1., -s)] {
             let hip = root.t(sd * 0.115, 0.455 + bob * 0.6, 0.).rx(-sw * (0.62 + run * 0.35) * k); self.put(LEG_UP, &hip, legc, 0.);
@@ -84,14 +89,17 @@ impl View {
             5 => { self.put(TORSO, &tor, l.shirt, 0.); self.put(SKIRT, &tor.rx(-0.05 * k), l.shirt, 0.) }
             _ => { self.put(TORSO, &tor, l.shirt, 0.); self.put(HIPS, &tor, pants, 0.) }
         }
-        let head = tor.t(0., 0.5, 0.01).ry(-s * 0.1 * k + if k < 0.2 { (t * 0.7 + a.z * 2.).sin() * 0.16 } else { 0. }).rx(-0.05 * k - run * 0.1 + idle * 0.012).rz(-s * 0.02 * k);
+        let head = tor.t(0., 0.51, 0.025).ry(glance * 0.72 - s * 0.1 * k + if k < 0.2 { (t * 0.7 + a.z * 2.).sin() * 0.16 } else { 0. }).rx(-0.05 * k - run * 0.1 + idle * 0.024 - if hero { 0.31 } else { 0.17 }).rz(-s * 0.02 * k + glance * 0.08).su(if hero { 1.15 } else { 1.08 });
         self.put(HEAD, &head, l.skin, 0.);
         let style = [HAIR_SHORT, HAIR_BOB, HAIR_BUN, HAIR_TAIL, HAIR_CURL][l.style as usize]; if l.hat == 0 { self.put(style, &head, l.hair, 0.) } else { self.put(HAIR_UNDER, &head, l.hair, 0.) }
-        match l.hat { 1 => self.put(HAT_STRAW, &head.t(0., 0.4, -0.05).rx(-0.3), W1, 0.), 2 => self.put(HAT_CAP, &head.t(0., 0.365, -0.015).rx(-0.14), l.hatc, 0.), 3 => self.put(HAT_SUN, &head.t(0., 0.39, -0.045).rx(-0.24), l.hatc, 0.), _ => {} }
+        match l.hat { 1 => self.put(HAT_STRAW, &head.t(0., 0.415, -0.025).rx(-0.23), W1, 0.), 2 => self.put(HAT_CAP, &head.t(0., 0.397, -0.015).rx(-0.2), l.hatc, 0.), 3 => self.put(HAT_SUN, &head.t(0., 0.39, -0.045).rx(-0.24), l.hatc, 0.), _ => {} }
         let hold = front_carry && carry; let low_arm = if l.kind == 0 || l.kind == 1 { ARM_GLOVE } else { ARM_LOW };
         for (sd, sw) in [(-1f32, -s), (1., s)] {
             let (mut up, mut el, mut out) = (-sw * (0.55 + run * 0.4) * k - 0.02, -0.25 - 0.75 * run * k, 0.2 + 0.05 * idle); if hold { up = -0.55; el = -1.05; out = 0.12 } if a.reach > 0. && sd > 0. { let q = (a.reach * PI).sin(); up = lerp(up, -1.5, q); el = lerp(el, -0.3, q) } if wave > 0. && sd > 0. { up = -0.15; el = -0.2; out = 2.45 + (t * 13.).sin() * 0.3 }
-            let sh = tor.t(sd * 0.215, 0.375, 0.).rz(sd * out).rx(up); self.put(ARM_UP, &sh, l.shirt, 0.); self.put(low_arm, &sh.t(0., -0.165, 0.).rx(el), l.skin, 0.);
+            let sh = tor.t(sd * 0.215, 0.375, 0.).rz(sd * out).rx(up); self.put(ARM_UP, &sh, if l.kind == 1 { col(0x4fae5a) } else { l.shirt }, 0.); self.put(low_arm, &sh.t(0., -0.165, 0.).rx(el), l.skin, 0.);
+        }
+        if l.kind == 3 && !l.bag {
+            self.put(BAG, &tor.t(0., 0.17, -0.222).ry(PI).su(1.24), l.hatc, 0.);
         }
         if l.kind == 0 { self.put(BASKET, &tor.t(0., 0.08, -0.33).rx(0.06), W1, 0.) } else if l.bag && !hold { self.put(BAG, &tor.t(0.33, -0.05, 0.02).ry(PI / 2.), l.hatc, 0.) }
         // Stapel: fliegende Waren landen auf ihrem Platz
