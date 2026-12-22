@@ -1,0 +1,84 @@
+//! Schnittstelle zum Browser: einfache C-Funktionen und Zeiger in den WASM-Speicher, ohne Bindungs-Bibliothek.
+pub mod game; pub mod math; pub mod mesh; pub mod render; pub mod world;
+use game::*; use render::*; use world::*;
+
+struct App { g: Game, v: View, tool: u8, plan: Vec<(i32, i32)>, buf: Vec<u8>, hud: Vec<f32>, ev: Vec<u8> }
+static mut APP: Option<App> = None;
+#[allow(static_mut_refs)]
+fn app() -> &'static mut App { unsafe { APP.as_mut().expect("start() fehlt") } }
+
+macro_rules! api { ($($(#[$m:meta])* fn $n:ident($($a:ident: $t:ty),*) $(-> $r:ty)? $b:block)*) => { $($(#[$m])* #[no_mangle] pub extern "C" fn $n($($a: $t),*) $(-> $r)? $b)* } }
+
+api! {
+    fn start(seed: u32) { unsafe { APP = Some(App { g: Game::new(seed), v: View::new(), tool: 0, plan: vec![], buf: vec![], hud: vec![], ev: vec![] }) } }
+    fn buffer(n: usize) -> *mut u8 { let a = app(); a.buf = vec![0; n]; a.buf.as_mut_ptr() }
+    /// Lädt den Spielstand aus dem Puffer. 1 bei Erfolg.
+    fn load(seed: u32) -> u32 { let a = app(); match Game::load(&a.buf, seed) { Some(g) => { a.g = g; a.v.snap = true; a.g.dirty = true; 1 } None => 0 } }
+    fn save() -> usize { let a = app(); a.buf = a.g.save(); a.buf.len() }
+    fn buffer_ptr() -> *const u8 { app().buf.as_ptr() }
+    fn resize(w: f32, h: f32) { let v = &mut app().v; v.w = w; v.h = h }
+    /// Joystick in Bildschirmrichtung, wird in Weltrichtung gedreht.
+    fn input(x: f32, y: f32) { let (s, c) = YAW.sin_cos(); app().g.input = [c * x + s * y, -s * x + c * y] }
+    fn zoom(z: f32) { app().v.zoom = z.clamp(0.7, 1.7) }
+    fn frame(dt: f32) { let a = app(); let mut r = dt.clamp(0., 0.1); while r > 0. { let d = r.min(1. / 60.); a.g.step(d); r -= d } a.v.frame(&a.g, dt) }
+    fn instances() -> *const f32 { app().v.inst.as_ptr() as *const f32 }
+    fn instance_count() -> usize { app().v.inst.len() }
+    fn draws() -> *const u32 { app().v.draws.as_ptr() as *const u32 }
+    fn draw_count() -> usize { app().v.draws.len() }
+    fn labels() -> *const f32 { app().v.labels.as_ptr() }
+    fn label_count() -> usize { app().v.labels.len() / 8 }
+    fn decals() -> *const f32 { app().v.decals.as_ptr() }
+    fn decal_count() -> usize { app().v.decals.len() / 8 }
+    fn view_matrix() -> *const f32 { app().v.vp.as_ptr() }
+    fn sun_matrix() -> *const f32 { app().v.sun_vp.as_ptr() }
+    fn eye() -> *const f32 { app().v.cam.as_ptr() }
+    /// Bodenkarte neu gerechnet? Dann Zeiger, sonst 0.
+    fn ground_map() -> *const u8 { let a = app(); if !a.g.dirty { return std::ptr::null() } a.g.dirty = false; a.v.ground(&a.g); a.v.map.as_ptr() }
+    fn event() -> u32 { let a = app(); a.ev.append(&mut a.g.events); if a.ev.is_empty() { 0 } else { a.ev.remove(0) as u32 } }
+    fn money() -> f64 { app().g.money.floor() }
+    fn earned() -> f64 { app().g.earned }
+    fn played() -> f64 { app().g.played }
+    /// Zustand für die Oberfläche: [getragen, Platz, Hinweis, Lagerplatz, Helferzahl, eingestellt?, Ausrüstung x3, dann je Helfer Aufgabe+Stufe, dann je Standort offen, dann je Ware Bestand]
+    fn hud() -> *const f32 { let a = app(); let g = &a.g; let mut h = vec![g.player.carry.len() as f32, cap(g.gear[0]) as f32, g.goal().map_or(0., |x| x.0 as f32), g.stock_cap() as f32, g.helpers.len() as f32, g.hired as u8 as f32]; h.extend(g.gear.map(|x| x as f32)); for i in 0..8 { let q = g.helpers.get(i); h.push(q.map_or(-1., |x| x.job as f32)); h.push(q.map_or(0., |x| x.level as f32)) } h.extend(g.sites.iter().map(|s| s.open as u8 as f32)); h.extend(g.stock.map(|x| x as f32)); a.hud = h; a.hud.as_ptr() }
+    fn gear_cost(k: usize) -> u32 { let l = app().g.gear[k] as usize; GEAR_COST[k].get(l).copied().unwrap_or(0) }
+    fn gear_value(k: usize, l: u32) -> f32 { let l = l as u8; match k { 0 => cap(l) as f32, 1 => reach(l), _ => speed(l) / speed(0) * 100. } }
+    fn buy_gear(k: usize) -> u32 { let c = gear_cost(k); let g = &mut app().g; if c == 0 || g.money < c as f64 { return 0 } g.money -= c as f64; g.gear[k] += 1; g.events.push(EV_BUILD); 1 }
+    fn helper_cost() -> u32 { let g = &app().g; HELPER_COST.get(g.helpers.len()).copied().unwrap_or(0) }
+    fn hire() -> u32 { let c = helper_cost(); let g = &mut app().g; if c == 0 || g.money < c as f64 { return 0 } g.money -= c as f64; g.hire(0); g.events.push(EV_UNLOCK); 1 }
+    fn train_cost(i: usize) -> u32 { let g = &app().g; g.helpers.get(i).and_then(|h| TRAIN_COST.get(h.level as usize)).copied().unwrap_or(0) }
+    fn train(i: usize) -> u32 { let c = train_cost(i); let g = &mut app().g; if c == 0 || g.money < c as f64 { return 0 } g.money -= c as f64; g.helpers[i].level += 1; g.events.push(EV_BUILD); 1 }
+    /// Aufgabe zuweisen: Standort oder 255 für Pause.
+    fn assign(i: usize, job: u32) { if let Some(h) = app().g.helpers.get_mut(i) { h.job = job as u8; h.full = !h.a.carry.is_empty(); h.fetch = false } }
+
+    /* Baumodus */
+    fn build_mode(on: u32) { let a = app(); a.g.building = on != 0; a.plan.clear(); a.v.pan = [a.g.player.x * 0.6, a.g.player.z + 1.5]; sync(a) }
+    fn build_tool(t: u32) { let a = app(); a.tool = t as u8; a.plan.clear(); sync(a) }
+    fn build_pan(dx: f32, dy: f32) { let a = app(); let k = a.v.width / a.v.w; let (s, c) = YAW.sin_cos(); let (x, y) = (-dx * k, -dy * k / PITCH.sin()); a.v.pan[0] = (a.v.pan[0] + c * x + s * y).clamp(-8., 8.); a.v.pan[1] = (a.v.pan[1] - s * x + c * y).clamp(NORTH[a.g.zone as usize] + 2., 11.) }
+    fn build_touch(x: f32, y: f32, first: u32) { let a = app(); let (wx, wz) = a.v.pick(x, y, 0.1); touch(a, (wx.round() as i32, wz.round() as i32), first != 0); sync(a) }
+    fn build_undo() { let a = app(); a.plan.pop(); sync(a) }
+    fn build_len() -> usize { app().plan.len() }
+    fn build_cost() -> u32 { let a = app(); if a.tool > 2 { 0 } else { a.plan.len() as u32 * TOOL_COST[a.tool as usize] } }
+    /// 0 leer, 1 baubar, 2 kein Platz, 3 zu teuer, 4 Strecke zu kurz, 5 abreissbar, 6 nichts da
+    fn build_state() -> u32 { state(app()) }
+    /// Wohin führt die geplante Strecke? Bit 1: Anfang an einer Quelle, Bit 2: Ende an einem Ziel.
+    fn build_ends() -> u32 { let a = app(); if a.tool != 0 || a.plan.is_empty() { return 0 } let p = a.plan.clone(); a.g.add_belt(p, true); let b = a.g.belts.last().unwrap(); let r = b.src.is_some() as u32 | ((b.sink != Sink::Open) as u32) << 1; a.g.belts.pop(); a.g.relink(); r }
+    fn build_commit() -> u32 {
+        let a = app(); let s = state(a); if s == 5 { let c = a.plan[0]; a.g.remove_at(c.0, c.1); a.plan.clear(); sync(a); return 1 } if s != 1 { return 0 }
+        a.g.money -= build_cost() as f64; let p = std::mem::take(&mut a.plan); if a.tool == 0 { a.g.add_belt(p, false) } else { a.g.things.push((Thing { kind: a.tool, x: p[0].0, z: p[0].1 }, 0.)); a.g.dirty = true; a.g.events.push(EV_BUILD) } sync(a); 1
+    }
+    /// Nur für Tests und Vorschaubilder.
+    fn cheat(money: f64, unlocks: u32) { let g = &mut app().g; g.money += money; for i in 0..UNLOCKS.len() { if i < unlocks as usize && !g.open[i] { g.unlock(i, true); if let Gives::Helper = UNLOCKS[i].gives { g.hire(0) } } } g.fill_queue() }
+    fn place(x: f32, z: f32) { let a = app(); a.g.player.x = x; a.g.player.z = z; a.v.snap = true }
+}
+fn state(a: &App) -> u32 {
+    if a.plan.is_empty() { return 0 } if a.tool == 3 { let c = a.plan[0]; return if a.g.on_belt(c.0, c.1) || a.g.things.iter().any(|t| (t.0.x, t.0.z) == c) { 5 } else { 6 } }
+    if a.plan.iter().any(|c| !a.g.free_cell(c.0, c.1)) { 2 } else if a.tool == 0 && a.plan.len() < 2 { 4 } else if a.g.money < a.plan.len() as f64 * TOOL_COST[a.tool as usize] as f64 { 3 } else { 1 }
+}
+fn touch(a: &mut App, c: (i32, i32), first: bool) {
+    if a.tool != 0 { a.plan = vec![c]; return }
+    let near = a.plan.last().is_some_and(|l| (l.0 - c.0).abs() + (l.1 - c.1).abs() <= 1); if first && !near { a.plan = vec![c]; return }
+    if let Some(i) = a.plan.iter().position(|&p| p == c) { a.plan.truncate(i + 1); return }
+    let Some(&(mut x, mut z)) = a.plan.last() else { a.plan.push(c); return };
+    while (x, z) != c { if (c.0 - x).abs() >= (c.1 - z).abs() { x += (c.0 - x).signum() } else { z += (c.1 - z).signum() } if a.plan.contains(&(x, z)) || a.g.on_belt(x, z) || a.plan.len() > 80 { break } a.plan.push((x, z)) }
+}
+fn sync(a: &mut App) { let s = state(a); a.v.ghost = if a.tool == 3 { vec![] } else { a.plan.clone() }; a.v.ghost_kind = a.tool; a.v.ghost_ok = matches!(s, 1 | 3 | 4); if a.tool == 3 && !a.plan.is_empty() { a.v.ghost = a.plan.clone(); a.v.ghost_kind = 1; a.v.ghost_ok = false } }

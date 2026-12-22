@@ -1,0 +1,160 @@
+import { Renderer } from './gl.js';
+import { MESH } from './mesh.js';
+import * as store from './store.js';
+import { sound, wake, play } from './sound.js';
+
+const $ = id => document.getElementById(id), num = n => Math.floor(n).toLocaleString('de-CH');
+const stage = $('stage'), canvas = $('c');
+const ITEMS = ['I_TULIP', 'I_SUN', 'I_WHEAT', 'I_TOMATO', 'I_LAV', 'I_PUMPKIN', 'I_EGG', 'I_MILK', 'I_FLOUR'];
+const SITES = [['Tulpen', 'I_TULIP'], ['Sonnenblumen', 'I_SUN'], ['Weizen', 'I_WHEAT'], ['Tomaten', 'I_TOMATO'], ['Hühner', 'hen'], ['Lavendel', 'I_LAV'], ['Kühe', 'cow'], ['Mühle', 'mill'], ['Kürbisse', 'I_PUMPKIN'], ['Weizen hinten', 'I_WHEAT']];
+const PLOTS = [null, [1], ['Helfer', 'helper'], [2], ['Kassier', 'REGISTER'], ['Grösserer Stand', 'STAND_S'], [3], ['Mehr Land', 'K_FIELD'], [4], [5], ['Noch grösser', 'STAND_S'], ['Mehr Land', 'K_FIELD'], [6], [7], ['Mehr Land', 'K_FIELD'], [8], [9]].map(p => p && (p.length === 1 ? SITES[p[0]] : p));
+const HINTS = ['', 'Lauf durch die Blumen. Geerntet wird von selbst.', 'Bring die Ernte hinter die Theke.', 'Hol dir das Geld neben der Theke.', 'Bleib auf dem markierten Feld stehen, um es zu kaufen.'];
+const GEAR = [['Korb', 'K_BASKET', v => `Platz für ${v} Waren`], ['Sichel', 'K_SICKLE', v => `Erntet ${v.toFixed(1).replace('.', ',')} m weit`], ['Stiefel', 'K_BOOTS', v => `Tempo ${Math.round(v)} %`]];
+const TOOLS = [['Fliessband', 'belt', 15], ['Lagerkiste', 'CRATE', 150], ['Regner', 'sprinkler', 90], ['Abreissen', 'K_TRASH', null]];
+
+/* ---- Laden ---- */
+const fail = t => { $('boot').classList.remove('off'); $('boot').firstElementChild.textContent = t; };
+const wasmUrl = window.GAME_WASM ?? 'engine.wasm', modelUrl = window.GAME_MODELS ?? 'models.bin';
+const get = async u => { const r = await fetch(u); if (!r.ok) throw new Error(u); return r.arrayBuffer(); };
+let W, gl, mem;
+try {
+  const [bin, models] = await Promise.all([get(wasmUrl), get(modelUrl), document.fonts.load('800 40px Grandstander').catch(() => {})]);
+  W = (await WebAssembly.instantiate(bin, {})).instance.exports; mem = W.memory; gl = new Renderer(canvas); gl.loadModels(models);
+} catch (e) { console.error(e); fail(String(e.message).includes('WebGL2') ? 'Dieser Browser kann die 3D-Grafik nicht anzeigen (WebGL2 fehlt).' : 'Das Spiel konnte nicht geladen werden. Prüfe die Verbindung und lade die Seite neu.'); throw e; }
+const f32 = (p, n) => new Float32Array(mem.buffer, p, n), u32 = (p, n) => new Uint32Array(mem.buffer, p, n), u8 = (p, n) => new Uint8Array(mem.buffer, p, n);
+gl.solidGlass = MESH.WING;
+
+const seed = () => (Math.random() * 2 ** 32) >>> 0; W.start(seed());
+const restore = d => { const p = W.buffer(d.length); u8(p, d.length).set(d); return W.load(seed()) === 1; };
+for (const d of await store.loadAll()) if (restore(d)) break;
+const snapshot = () => { const n = W.save(); return u8(W.buffer_ptr(), n).slice(); };
+let saveOff = false, saveOk = true; const save = () => { if (!saveOff) saveOk = store.save(snapshot()); };
+
+/* ---- Bilder aus den 3D-Modellen ---- */
+const at = (x, y, z, s = 1) => [s, 0, 0, x, 0, s, 0, y, 0, 0, s, z], lin = h => [16, 8, 0].map(s => ((h >> s & 255) / 255) ** 2.2);
+const SKIN = lin(0xf8c9a4);
+const SPECIAL = {
+  helper: [[['HEAD', at(0, 0, 0), SKIN], ['HAIR_UNDER', at(0, 0, 0), lin(0x5d3825)], ['HAT_CAP', at(0, .365, 0), lin(0xffc531)], ['TORSO_STRIPE', at(0, -.5, 0), lin(0x4fae5a)], ['APRON', at(0, -.5, 0), lin(0x2f8f55)]], { yaw: .4, pitch: .12, fill: .95 }],
+  hen: [[['HEN_BODY', at(0, 0, 0)], ['HEN_HEAD', at(0, .5, .17)], ['HEN_LEG', at(.08, .16, 0)], ['HEN_LEG', at(-.08, .16, 0)]], { yaw: .75, pitch: .25 }],
+  cow: [[['COW_HEAD', at(0, 0, 0)]], { yaw: .45, pitch: .2 }], mill: [[['MILL', at(0, 0, 0)], ['SAILS', at(0, 3.38, 1.3, .92)]], { yaw: .35, pitch: .2 }],
+  belt: [[['BELT', at(0, 0, 0)], ['CHEVRON', at(0, .385, -.2)], ['CHEVRON', at(0, .385, .25)]], { yaw: .9, pitch: .65 }], sprinkler: [[['SPRINKLER', at(0, 0, 0)], ['SPR_HEAD', at(0, .75, 0)]], {}],
+  flowers: [[['SUNFLOWER', at(0, 0, 0)], ['TULIP', at(-.36, 0, .22, 1.15), lin(0xf4456c)], ['TULIP', at(.36, 0, .24, 1.05), lin(0xffffff)]], { yaw: .2, pitch: .3 }],
+  COIN: [[['COIN', at(0, 0, 0)]], { yaw: -.25, pitch: .12 }], K_SICKLE: [[['K_SICKLE', at(0, 0, 0)]], { yaw: .3, pitch: .1 }], K_HAMMER: [[['K_HAMMER', at(0, 0, 0)]], { yaw: .4, pitch: .2 }], K_FIELD: [[['K_FIELD', at(0, 0, 0)]], { yaw: .5, pitch: .5 }], I_SUN: [[['I_SUN', at(0, 0, 0)]], { yaw: .3, pitch: .95 }],
+};
+const icons = {}, icon = (k, size = 176) => icons[k + size] ??= (() => { const [parts, view] = SPECIAL[k] ?? [[[k, at(0, 0, 0)]], { yaw: .5, pitch: .5 }]; const c = gl.icon(parts.map(([m, x, t]) => [MESH[m], x, t]), size, view); c.url = c.toDataURL(); return c; })();
+const src = k => icon(k).url; window.__icon = icon;
+$('money').firstElementChild.src = src('COIN'); $('load').firstElementChild.src = src('K_BASKET'); $('bGear').firstElementChild.src = src('K_SICKLE'); $('bHelp').firstElementChild.src = src('helper'); $('bBuild').firstElementChild.src = src('K_HAMMER');
+
+/* ---- Beschriftung der Bauplätze ---- */
+gl.setAtlas(320, 320, 5, 4); const plotText = [];
+function drawPlot(i, price) {
+  if (plotText[i] === price) return; plotText[i] = price; const c = drawPlot.c ??= Object.assign(document.createElement('canvas'), { width: 320, height: 320 }), g = c.getContext('2d'); g.clearRect(0, 0, 320, 320); const [name, k] = PLOTS[i];
+  g.drawImage(icon(k), 82, 6, 156, 156); g.textAlign = 'center'; g.lineJoin = 'round'; g.strokeStyle = '#1d4428'; g.fillStyle = '#fff'; g.lineWidth = 11; g.font = '800 72px Grandstander'; g.strokeText(num(price), 160, 226); g.fillText(num(price), 160, 226); let s = 40; g.lineWidth = 8; do g.font = `700 ${s}px Grandstander`; while (g.measureText(name).width > 296 && s-- > 20); g.strokeText(name, 160, 280); g.fillText(name, 160, 280); gl.setCell(i, c);
+}
+
+/* ---- Anzeige ---- */
+let quality = 1, building = false, zoom = 1, hudKey = '', hud = {};
+function size() { const w = stage.clientWidth, h = stage.clientHeight, d = Math.min(devicePixelRatio || 1, 2) * quality; canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); W.resize(w, h); }
+new ResizeObserver(size).observe(stage); size();
+const readHud = () => { const h = f32(W.hud(), 45); return { n: h[0], cap: h[1], hint: h[2], stockCap: h[3], helpers: h[4], hired: h[5] > 0, gear: [h[6], h[7], h[8]], help: Array.from({ length: 8 }, (_, i) => [h[9 + i * 2], h[10 + i * 2]]), open: Array.from({ length: 10 }, (_, i) => h[25 + i] > 0), stock: Array.from({ length: 9 }, (_, i) => h[35 + i]) }; };
+function showHud() {
+  hud = readHud(); const m = W.money(), hint = building || openSheet ? 0 : hud.hint; const k = [m, hud.n, hud.cap, hint, hud.hired, hud.open[2], building, openSheet].join(); if (k === hudKey) return; hudKey = k;
+  $('money').lastElementChild.textContent = num(m); $('load').lastElementChild.textContent = `${hud.n}/${hud.cap}`; $('load').classList.toggle('max', hud.n >= hud.cap); $('hint').hidden = !hint; $('hint').textContent = HINTS[hint]; $('bHelp').hidden = !hud.hired; $('bBuild').hidden = !hud.open[2]; $('dock').hidden = building || !!openSheet; if (openSheet && openSheet !== 'menu') refreshSheet();
+}
+const pool = new Map(); let stampNo = 0;
+function showLabels() {
+  stampNo++; const n = W.label_count(), l = f32(W.labels(), n * 8);
+  for (let i = 0; i < n; i++) {
+    const o = i * 8, kind = l[o], key = kind + '-' + l[o + 5]; let e = pool.get(key);
+    if (!e) { const el = document.createElement('div'); if (kind === 1) { el.className = 'bubble'; const im = new Image(); im.src = src(ITEMS[l[o + 3]]); im.alt = ''; el.append(im, document.createElement('span')); } else if (kind === 2) { el.className = 'float'; el.textContent = '+' + num(l[o + 3]); } else { el.className = 'full'; el.textContent = 'Lager voll'; } $('over').append(el); pool.set(key, e = { el, v: null, w: null }); }
+    e.stamp = stampNo; if (kind === 1) { if (e.v !== l[o + 4]) e.el.lastElementChild.textContent = e.v = l[o + 4]; if (e.w !== l[o + 6]) e.el.classList.toggle('none', !(e.w = l[o + 6])); } else if (kind === 2) e.el.style.opacity = l[o + 6];
+    e.el.style.transform = `translate3d(${l[o + 1].toFixed(1)}px,${l[o + 2].toFixed(1)}px,0) translate(-50%,-100%)`;
+  }
+  for (const [k, e] of pool) if (e.stamp !== stampNo) { e.el.remove(); pool.delete(k); }
+}
+
+/* ---- Menüs ---- */
+let openSheet = null; const sheet = k => { for (const s of ['gear', 'help', 'menu']) $(s).classList.toggle('open', s === k); openSheet = k; hudKey = ''; if (k) refreshSheet(); if (k === 'menu') menu(); };
+document.querySelectorAll('.close').forEach(b => b.onclick = () => sheet(null)); $('bGear').onclick = () => sheet('gear'); $('bHelp').onclick = () => sheet('help'); $('bMenu').onclick = () => { if (building) setBuild(false); sheet(openSheet === 'menu' ? null : 'menu'); };
+let sheetKey = '';
+function refreshSheet() {
+  const m = W.money(); if (openSheet === 'gear') {
+    const h = GEAR.map(([n, k, f], i) => { const l = hud.gear[i], c = W.gear_cost(i); return `<div class="row"><img src="${src(k)}" alt=""><div><b>${n}, Stufe ${l + 1}</b><small>${f(W.gear_value(i, l))}${c ? `<br>Nächste Stufe: ${f(W.gear_value(i, l + 1))}` : ''}</small></div><button class="act" data-g="${i}" ${!c || c > m ? 'disabled' : ''}>${c ? num(c) : 'Fertig'}</button></div>`; }).join(''); if (h !== sheetKey) $('gearRows').innerHTML = sheetKey = h;
+  } else if (openSheet === 'help') {
+    const c = W.helper_cost(); $('hire').hidden = !c; $('hire').disabled = c > m; $('hire').textContent = `Einstellen ${num(c)}`;
+    const h = Array.from({ length: hud.helpers }, (_, i) => { const [job, lv] = hud.help[i], t = W.train_cost(i); const jobs = SITES.map(([n, k], j) => hud.open[j] ? `<button data-h="${i}" data-j="${j}" aria-pressed="${job === j}" aria-label="${n}"><img src="${src(k)}" alt=""></button>` : '').join(''); return `<div class="row"><img src="${src('helper')}" alt=""><div><b>${SITES[job] ? SITES[job][0] : 'Macht Pause'}, Stufe ${lv + 1}</b><div class="jobs">${jobs}<button data-h="${i}" data-j="255" aria-pressed="${job === 255}">Pause</button></div></div><button class="act" data-t="${i}" ${!t || t > m ? 'disabled' : ''}>${t ? 'Schulen ' + num(t) : 'Profi'}</button></div>`; }).join(''); if (h !== sheetKey) $('helpRows').innerHTML = sheetKey = h;
+  }
+}
+const act = f => { f(); hud = readHud(); hudKey = ''; if (openSheet) refreshSheet(); save(); };
+$('gearRows').onclick = e => { const b = e.target.closest('[data-g]'); if (b) act(() => W.buy_gear(+b.dataset.g)); };
+$('hire').onclick = () => act(() => W.hire());
+$('helpRows').onclick = e => { const t = e.target.closest('[data-t]'), j = e.target.closest('[data-j]'); if (t) act(() => W.train(+t.dataset.t)); if (j) act(() => W.assign(+j.dataset.h, +j.dataset.j)); };
+let fps = 0, wipe = false;
+async function menu() {
+  const kept = await store.keep(), t = W.played(), h = Math.floor(t / 3600), app = matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches || navigator.standalone;
+  $('menuRows').innerHTML = `<div class="row"><div><b>Ton</b><small>Geräusche beim Ernten und Verkaufen</small></div><button class="act quiet" data-m="sound">${sound.on ? 'Ein' : 'Aus'}</button></div>
+<div class="row"><div><b>Spielstand</b><small>${!saveOk ? 'Dieses Gerät lässt das Speichern gerade nicht zu. Sichere den Stand als Datei.' : kept || app ? 'Wird laufend auf diesem Gerät gespeichert.' : 'Wird laufend auf diesem Gerät gespeichert. Leg das Spiel auf den Home-Bildschirm, damit der Browser den Stand nicht aufräumt.'}</small></div></div>
+<div class="row"><div><b>Sicherung</b><small>Stand als Datei speichern oder zurückholen</small></div><button class="act quiet" data-m="export">Sichern</button><button class="act quiet" data-m="import">Laden</button></div>
+<div class="row"><div><b>Neu anfangen</b><small id="wipeText">${wipe ? 'Der jetzige Hof wird gelöscht. Das lässt sich nicht rückgängig machen.' : 'Löscht den jetzigen Hof'}</small></div>${wipe ? '<button class="act quiet" data-m="wipeNo">Behalten</button>' : ''}<button class="act ${wipe ? 'warn' : 'quiet'}" data-m="wipe">${wipe ? 'Löschen' : 'Neu anfangen'}</button></div>
+<div class="row"><div><small>${h ? h + ' Std. ' : ''}${Math.floor(t / 60) % 60} Min. gespielt, ${num(W.earned())} verdient<br><span id="fps"></span></small></div></div>`;
+}
+$('menuRows').onclick = e => {
+  const m = e.target.closest('[data-m]')?.dataset.m; if (!m) return; if (m === 'sound') { sound.on = !sound.on; try { localStorage.setItem('gaertnerei-ton', sound.on ? '1' : '0'); } catch {} }
+  if (m === 'export') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([store.toText(snapshot())], { type: 'text/plain' })); a.download = `gaertnerei-${new Date().toISOString().slice(0, 10)}.txt`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+  if (m === 'import') $('file').click(); if (m === 'wipeNo') wipe = false; else if (m === 'wipe') { if (wipe) { W.start(seed()); size(); applyZoom(); save(); wipe = false; plotText.length = 0; return sheet(null); } wipe = true; } else wipe = false; menu();
+};
+$('file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; let ok = false; try { ok = restore(store.fromText((await f.text()).trim())); } catch {} if (ok) { save(); sheet(null); } else { await menu(); $('wipeText').closest('.row').previousElementSibling.querySelector('small').textContent = 'Diese Datei ist keine gültige Sicherung. Dein jetziger Hof ist unverändert.'; } };
+try { sound.on = localStorage.getItem('gaertnerei-ton') !== '0'; } catch {}
+
+/* ---- Baumodus ---- */
+let tool = 0; $('tools').innerHTML = TOOLS.map(([n, k, c], i) => `<button class="tool" data-t="${i}" aria-pressed="${!i}"><img src="${src(k)}" alt="">${n}<small>${c ? num(c) : 'Geld zurück'}</small></button>`).join('');
+function setBuild(on) { building = on; W.build_mode(+on); $('build').classList.toggle('open', on); hudKey = ''; if (on) buildInfo(); else save(); }
+function buildInfo() {
+  const s = W.build_state(), c = W.build_cost(), n = W.build_len(), ends = tool === 0 && s === 1 ? W.build_ends() : 3;
+  $('cost').textContent = s === 0 ? ['Zieh mit dem Finger eine Strecke vom Beet zur Theke. Zwei Finger verschieben die Ansicht.', 'Tippe auf ein freies Feld. Jede Kiste schafft Platz für 12 weitere Waren pro Sorte.', 'Tippe auf ein freies Feld. In der Nähe wächst alles schneller.', 'Tippe auf das, was weg soll.'][tool] : s === 2 ? 'Hier ist kein Platz.' : s === 3 ? `Kostet ${num(c)}. Dafür fehlt noch Geld.` : s === 4 ? 'Zieh weiter, um die Strecke zu legen.' : s === 5 ? 'Abreissen und Geld zurückbekommen?' : s === 6 ? 'Hier steht nichts zum Abreissen.' : tool ? `Kostet ${num(c)}.` : `${n} Felder für ${num(c)}. ${!(ends & 1) ? 'Der Anfang liegt an keinem Beet oder Stall.' : !(ends & 2) ? 'Das Ende führt noch nirgends hin.' : 'Passt.'}`;
+  $('ok').disabled = s !== 1 && s !== 5; $('ok').textContent = tool === 3 ? 'Abreissen' : 'Bauen'; $('undo').disabled = !n; $('undo').hidden = tool !== 0;
+}
+$('bBuild').onclick = () => setBuild(true); $('buildX').onclick = () => setBuild(false); $('undo').onclick = () => { W.build_undo(); buildInfo(); }; $('ok').onclick = () => { W.build_commit(); buildInfo(); save(); };
+$('tools').onclick = e => { const b = e.target.closest('.tool'); if (!b) return; tool = +b.dataset.t; W.build_tool(tool); for (const q of $('tools').children) q.setAttribute('aria-pressed', q === b); buildInfo(); };
+
+/* ---- Eingabe: ein Finger läuft oder baut, zwei Finger zoomen und verschieben ---- */
+const fingers = new Map(), stick = $('stick'), keys = new Set(), R = 48; let joy = null, pinch = null;
+const applyZoom = () => W.zoom(zoom); try { zoom = +localStorage.getItem('gaertnerei-zoom') || 1; } catch {} applyZoom();
+const joyOff = () => { joy = null; stick.style.display = 'none'; };
+canvas.addEventListener('pointerdown', e => {
+  wake(); if (openSheet) sheet(null); try { canvas.setPointerCapture(e.pointerId); } catch {} fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (fingers.size === 2) { joyOff(); const [a, b] = [...fingers.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: zoom, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; return; } if (fingers.size > 2) return;
+  if (building) { W.build_touch(e.clientX, e.clientY, 1); buildInfo(); } else { joy = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 }; stick.style.cssText = `display:block;left:${e.clientX}px;top:${e.clientY}px`; stick.firstElementChild.style.transform = ''; }
+});
+canvas.addEventListener('pointermove', e => {
+  if (!fingers.has(e.pointerId)) return; fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pinch) { if (fingers.size < 2) return; const [a, b] = [...fingers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; zoom = Math.min(1.7, Math.max(.7, pinch.z * pinch.d / Math.max(d, 20))); applyZoom(); if (building) W.build_pan(x - pinch.x, y - pinch.y); pinch.x = x; pinch.y = y; return; }
+  if (building) { W.build_touch(e.clientX, e.clientY, 0); buildInfo(); return; } if (joy?.id !== e.pointerId) return;
+  let x = e.clientX - joy.x, y = e.clientY - joy.y; const l = Math.hypot(x, y); if (l > R * 1.6) { const k = (l - R * 1.6) / l; joy.x += x * k; joy.y += y * k; x -= x * k; y -= y * k; stick.style.left = joy.x + 'px'; stick.style.top = joy.y + 'px'; } const m = Math.min(1, R / (Math.hypot(x, y) || 1)); joy.dx = x * m / R; joy.dy = y * m / R; stick.firstElementChild.style.transform = `translate(${x * m}px,${y * m}px)`;
+});
+const up = e => { fingers.delete(e.pointerId); if (joy?.id === e.pointerId) joyOff(); if (!fingers.size && pinch) { pinch = null; try { localStorage.setItem('gaertnerei-zoom', zoom); } catch {} } }; for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, e => up(e));
+canvas.addEventListener('wheel', e => { zoom = Math.min(1.7, Math.max(.7, zoom * (1 + e.deltaY * .001))); applyZoom(); }, { passive: true });
+const DIR = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
+addEventListener('keydown', e => { if (e.key === 'Escape') { if (building) setBuild(false); else sheet(null); } if (DIR[e.code] && !e.ctrlKey && !e.metaKey) { keys.add(e.code); wake(); e.preventDefault(); } }); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); joyOff(); fingers.clear(); pinch = null; });
+for (const n of ['contextmenu', 'gesturestart', 'dblclick']) document.addEventListener(n, e => e.preventDefault());
+
+/* ---- Hauptschleife ---- */
+let last = performance.now(), time = 0, saveT = 0, fN = 0, fT = 0, slow = 0, grid = 0, plotT = 0;
+function tick(now) {
+  const raw = (now - last) / 1000; last = now; const dt = Math.min(raw, .1); time += dt;
+  let x = joy?.dx ?? 0, y = joy?.dy ?? 0; for (const k of keys) { x += DIR[k][0]; y += DIR[k][1]; } const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } W.input(x, y);
+  W.frame(dt); const gm = W.ground_map(); if (gm) gl.setMap(u8(gm, 384 * 512 * 4)); const dn = W.decal_count(), dc = f32(W.decals(), dn * 8);
+  if (now - plotT > 90) { plotT = now; for (let i = 0; i < dn; i++) drawPlot(dc[i * 8 + 4], dc[i * 8 + 6]); }
+  grid += ((building ? 1 : 0) - grid) * Math.min(1, dt * 8); const s = building ? W.build_state() : 0;
+  gl.frame({ inst: f32(W.instances(), W.instance_count() * 16), draws: u32(W.draws(), W.draw_count() * 4), vp: f32(W.view_matrix(), 16), sunVP: f32(W.sun_matrix(), 16), eye: f32(W.eye(), 3), decals: dc, grid: grid < .01 ? 0 : grid, time, ghostOk: s === 1 || s === 4 });
+  for (let e; (e = W.event());) { play(e); if (e === 3) { const m = $('money'); m.classList.remove('bump'); void m.offsetWidth; m.classList.add('bump'); } if (e === 5 || e === 6) saveT = 99; }
+  showHud(); showLabels(); if ((saveT += raw) > 8) { saveT = 0; save(); }
+  // Auflösung senken, wenn das Gerät nicht mitkommt
+  if (raw < .25) { fN++; fT += raw; } if (fT > 2) { fps = Math.round(fN / fT); const el = $('fps'); if (el) el.textContent = `${fps} Bilder pro Sekunde, ${gl.stats.calls} Zeichenaufrufe, ${Math.round(gl.stats.tris / 1000)}k Dreiecke`; slow = fps < 52 ? slow + 1 : 0; if (slow > 1 && quality > .55) { quality = Math.max(.55, quality - .15); slow = 0; size(); } fN = fT = 0; }
+  requestAnimationFrame(tick);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(); else { last = performance.now(); fN = fT = 0; } }); addEventListener('pagehide', save);
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); save(); saveOff = true; }); canvas.addEventListener('webglcontextrestored', () => location.reload());
+window.__game = { W, gl, save, get hud() { return readHud(); } };
+$('top').hidden = false; requestAnimationFrame(t => { last = t; tick(t); $('boot').classList.add('off'); }); addEventListener('pointerup', () => { wake(); store.keep(); }, { once: true });
+if ('serviceWorker' in navigator && !window.GAME_NO_SW && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) navigator.serviceWorker.register('sw.js').catch(() => {});
