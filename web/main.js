@@ -63,14 +63,15 @@ function showHud() {
 }
 const pool = new Map(); let stampNo = 0;
 function showLabels() {
-  stampNo++; const n = W.label_count(), l = f32(W.labels(), n * 8);
+  stampNo++; const k = Math.min(1, Math.max(.55, stage.clientWidth / (15.2 * zoom) / 44)).toFixed(2); // kleiner, wenn weit herausgezoomt
+  const n = W.label_count(), l = f32(W.labels(), n * 8);
   for (let i = 0; i < n; i++) {
     const o = i * 8, kind = l[o], key = kind + '-' + l[o + 5]; let e = pool.get(key);
     if (!e) { const el = document.createElement('div'); if (kind === 1) { el.className = 'bubble'; const im = new Image(); im.src = src(ITEMS[l[o + 3]]); im.alt = ''; el.append(im, document.createElement('span')); } else if (kind === 2) { el.className = 'float'; el.textContent = '+' + num(l[o + 3]); } else { el.className = 'full'; el.textContent = 'Lager voll'; } $('over').append(el); pool.set(key, e = { el, v: null, w: null }); }
     e.stamp = stampNo; if (kind === 1) { if (e.v !== l[o + 4]) e.el.lastElementChild.textContent = e.v = l[o + 4]; if (e.w !== l[o + 6]) e.el.classList.toggle('none', !(e.w = l[o + 6])); } else if (kind === 2) e.el.style.opacity = l[o + 6];
-    e.el.style.transform = `translate3d(${l[o + 1].toFixed(1)}px,${l[o + 2].toFixed(1)}px,0) translate(-50%,-100%)`;
+    e.el.style.transform = `translate3d(${l[o + 1].toFixed(1)}px,${l[o + 2].toFixed(1)}px,0) translate(-50%,-100%) scale(${k})`;
   }
-  for (const [k, e] of pool) if (e.stamp !== stampNo) { e.el.remove(); pool.delete(k); }
+  for (const [id, e] of pool) if (e.stamp !== stampNo) { e.el.remove(); pool.delete(id); }
 }
 
 /* ---- Menüs ---- */
