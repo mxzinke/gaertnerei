@@ -131,6 +131,14 @@ pub fn prism(p: &[(f32, f32)], d: f32, c: Col) -> Mesh {
     for i in 0..p.len() { let (a, b) = (p[i], p[(i + 1) % p.len()]); let n = V3(b.1 - a.1, a.0 - b.0, 0.).norm(); let k = m.put(V3(a.0, a.1, d / 2.), n, c); m.put(V3(a.0, a.1, -d / 2.), n, c); m.put(V3(b.0, b.1, -d / 2.), n, c); m.put(V3(b.0, b.1, d / 2.), n, c); m.quad(k, k + 1, k + 2, k + 3) }
     m
 }
+/// Verbindet Querschnitte (gleich viele Punkte, je mit Farbe) zu einem Körper mit harten Kanten.
+pub fn loft(rows: &[Vec<(V3, Col)>]) -> Mesh {
+    let mut m = Mesh::default();
+    for w in rows.windows(2) { let n = w[0].len(); let mid = w.iter().flatten().fold(V3::default(), |a, q| a + q.0) * (0.5 / n as f32);
+        for i in 0..n { let j = (i + 1) % n; let q = [w[0][i], w[0][j], w[1][j], w[1][i]]; let mut nn = (q[2].0 - q[0].0).cross(q[3].0 - q[1].0).norm(); let c = (q[0].0 + q[1].0 + q[2].0 + q[3].0) * 0.25; let out = nn.dot(c - mid) > 0.; if !out { nn = nn * -1. }
+            let k = q.map(|x| m.put(x.0, nn, x.1)); if out { m.quad(k[0], k[1], k[2], k[3]) } else { m.quad(k[0], k[3], k[2], k[1]) } } }
+    m
+}
 /// Blatt oder Blütenblatt: wächst vom Ursprung nach +y, biegt sich nach +z. Beidseitig.
 pub fn leaf(len: f32, w: f32, bend: f32, cup: f32, c0: Col, c1: Col) -> Mesh { leaf_k(len, w, bend, cup, 5, c0, c1) }
 pub fn leaf_k(len: f32, w: f32, bend: f32, cup: f32, k: usize, c0: Col, c1: Col) -> Mesh {

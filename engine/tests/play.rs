@@ -14,7 +14,7 @@ impl Bot {
         if g.player.carry.len() >= room { self.full = true } if g.player.carry.is_empty() { self.full = false }
         let mill = g.sites[MILL].open && g.sites[MILL].inp < 12 && g.stock[2] >= 10;
         if target.is_none() && mill { if g.player.carry.iter().any(|c| c.item == 2) && (self.full || g.player.carry.len() > 9) { target = Some((MILL_IN.0 as f32, MILL_IN.1 as f32 + 1.)) } else if !self.full { target = g.ripe(2, x, z).map(|p| (g.sites[2].plants[p].x, g.sites[2].plants[p].z)) } }
-        if target.is_none() && self.full { let t = g.player.carry.last().unwrap().item; target = Some((g.slot(t), 9.0)); if g.stock[t as usize] >= g.stock_cap() { g.player.carry.pop(); } }
+        if target.is_none() && self.full { target = Some(match g.player.carry.iter().rev().find(|c| !g.stand_full(c.item)) { Some(c) => (g.slot(c.item), 9.0), None => (g.compost().0, 9.2) }) }
         if target.is_none() {
             let want: Vec<u8> = g.cust.iter().filter(|c| c.front && c.n > 0).map(|c| c.item).collect();
             let s = (0..SITES.len()).filter(|&i| g.sites[i].open && (SITES[i].kind == Kind::Bed || g.sites[i].out > 0)).min_by_key(|&i| g.stock[SITES[i].item as usize] as i32 - if want.contains(&SITES[i].item) { 30 } else { 0 }).unwrap();
@@ -61,4 +61,25 @@ fn spielstand_bleibt_erhalten() {
     let mut g = big(); g.money = 1234.; g.gear = [2, 1, 3]; g.hire(0); g.helpers[0].level = 2; g.add_belt(vec![(2, 0), (2, 1), (2, 2)], true); g.things.push((Thing { kind: 1, x: 3, z: 8 }, 1.)); g.stock[4] = 9; g.paid[5] = 12.;
     let s = g.save(); let h = Game::load(&s, 9).expect("lädt"); assert_eq!(h.save(), s); assert_eq!((h.money, h.gear, h.helpers[0].level, h.belts.len(), h.stock[4]), (1234., [2, 1, 3], 2, 1, 9));
     for n in 0..s.len() { let _ = Game::load(&s[..n], 1); } // abgeschnittene Daten dürfen nie abstürzen
+}
+
+#[test]
+fn voller_stand_blockiert_nicht() {
+    // Korb und Stand voll Tulpen, die einzige Kundin will Sonnenblumen: Der Kompost muss den Korb frei machen.
+    let mut g = Game::new(5); g.unlock(1, true); g.stock = [0; ITEMS]; g.stock[0] = g.stock_cap(); for c in &mut g.cust { c.item = 1; c.n = 2; c.want = 2 }
+    for _ in 0..cap(0) { g.player.take(0, [0.; 3]) } g.player.x = 0.; g.player.z = 9.;
+    for _ in 0..120 { g.step(1. / 60.) } assert_eq!(g.player.carry.len(), cap(0)); assert_eq!(g.goal().map(|x| x.0), Some(5));
+    g.player.x = g.compost().0; g.player.z = 9.2; for _ in 0..120 { g.step(1. / 60.) } assert!(g.player.carry.is_empty()); assert_eq!(g.stock[0], g.stock_cap());
+    // Volle Ware bleibt danach stehen, andere lässt sich ernten.
+    g.player.x = SITES[0].x; g.player.z = SITES[0].z; for _ in 0..60 { g.step(1. / 60.) } assert!(g.player.carry.is_empty());
+    g.player.x = SITES[1].x; g.player.z = SITES[1].z; for _ in 0..120 { g.step(1. / 60.) } assert!(g.player.carry.iter().any(|c| c.item == 1));
+}
+
+#[test]
+fn helfer_bleibt_nicht_auf_alter_ware_sitzen() {
+    let mut g = big(); g.hire(0); g.cust.clear(); g.stock = [0; ITEMS]; g.stock[0] = g.stock_cap(); g.helpers[0].job = 1; g.helpers[0].full = true; for _ in 0..4 { g.helpers[0].a.take(0, [0.; 3]) }
+    for _ in 0..60 * 60 { g.step(1. / 60.); g.cust.clear() } assert!(g.stock[1] > 0, "{:?}", g.stock);
+    // Mühle voll, Mehlablage voll, Weizen im Arm
+    let mut g = big(); g.hire(0); g.stock = [0; ITEMS]; g.stock[2] = g.stock_cap(); g.sites[MILL].inp = 20; g.sites[MILL].out = 12; g.helpers[0].job = MILL as u8; g.helpers[0].full = true; for _ in 0..4 { g.helpers[0].a.take(2, [0.; 3]) }
+    for _ in 0..60 * 90 { g.step(1. / 60.); g.cust.clear() } assert!(g.stock[8] > 0, "{:?}", g.stock);
 }

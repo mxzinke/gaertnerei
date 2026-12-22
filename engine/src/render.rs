@@ -161,7 +161,7 @@ impl View {
             if d.kind != Kind::Bed { self.pile(d.tray, d.item, s.out, k) } if i == crate::world::MILL { self.pile(MILL_IN, WHEAT_, s.inp.min(12), k) }
         }
         // Verkaufsstand
-        self.at(STAND_MESH[g.stand as usize], 0., 0., COUNTER_Z, 0., pop(g.stand_pop)); let px = g.pallet_x(); self.at(PALLET, px, 0., 10.2, 0., 1.);
+        self.at(STAND_MESH[g.stand as usize], 0., 0., COUNTER_Z, 0., pop(g.stand_pop)); let px = g.pallet_x(); self.at(PALLET, px, 0., 10.2, 0., 1.); let c = g.compost(); self.at(COMPOST, c.0, 0., c.1, 0.12, 1.);
         let n = (g.cash / 8.).ceil().min(99.) as usize; for i in 0..n { let c = i % 9; self.at(BILL, px + (c % 3) as f32 * 0.54 - 0.54, 0.16 + (i / 9) as f32 * 0.088, 10.2 + (c / 3) as f32 * 0.33 - 0.33, if (i * 7) % 5 == 0 { 0.09 } else { -0.03 }, 1.) }
         for it in g.types() { let c = g.slot(it); let n = g.stock[it as usize].min(12) as usize; let h = ITEM[it as usize].h; for i in 0..n { let q = i % 4; self.at(ITEM[it as usize].mesh, c + (q % 2) as f32 * 0.5 - 0.25, 0.98 + (i / 4) as f32 * h * 0.9, COUNTER_Z + (q / 2) as f32 * 0.5 - 0.25, (i as f32 * 1.7).sin() * 0.12, 0.8) } }
         if g.hired { self.at(HUT, -8.1, 0., 9.6, 0.15, 1.) } self.at(BARROW, 7.3, 0., 12.4, -0.7, 1.);
@@ -196,7 +196,7 @@ impl View {
     /// Bodenkarte: R Hof, G Weg, B gesperrt fürs Bauen, A Schatten am Fuss von Gebäuden. R und G sind Abstände (128 = Rand).
     pub fn ground(&mut self, g: &Game) {
         let north = NORTH[g.zone as usize]; let rr = |x: f32, z: f32, x0: f32, z0: f32, x1: f32, z1: f32, r: f32| { let (cx, cz) = ((x0 + x1) / 2., (z0 + z1) / 2.); let (qx, qz) = ((x - cx).abs() - (x1 - x0) / 2. + r, (z - cz).abs() - (z1 - z0) / 2. + r); qx.max(0.).hypot(qz.max(0.)) + qx.max(qz).min(0.) - r };
-        let mut foot: Vec<(f32, f32, f32, f32)> = vec![(-g.stand_w() / 2., 9.6, g.stand_w() / 2., 10.7)]; if g.hired { foot.push((-8.9, 8.9, -7.3, 10.3)) }
+        let mut foot: Vec<(f32, f32, f32, f32)> = vec![(-g.stand_w() / 2., 9.6, g.stand_w() / 2., 10.7), { let c = g.compost(); (c.0 - 0.45, c.1 - 0.4, c.0 + 0.45, c.1 + 0.4) }]; if g.hired { foot.push((-8.9, 8.9, -7.3, 10.3)) }
         for (d, s) in SITES.iter().zip(&g.sites) { if !s.open { continue } match d.kind { Kind::Bed => foot.push((d.x - d.w / 2., d.z - d.d / 2., d.x + d.w / 2., d.z + d.d / 2.)), Kind::Mill => foot.push((d.x - 1.2, d.z - 1.2, d.x + 1.2, d.z + 1.2)), _ => if d.item == 6 { foot.push((d.x - 2.4, d.z - 1.8, d.x - 0.6, d.z - 0.5)) } else { foot.push((d.x - 2.5, d.z - 2.6, d.x + 0.4, d.z - 0.5)) } } }
         for t in &g.things { if t.0.kind == 1 { let (x, z) = (t.0.x as f32, t.0.z as f32); foot.push((x - 0.4, z - 0.4, x + 0.4, z + 0.4)) } }
         for j in 0..MAP_H { for i in 0..MAP_W {

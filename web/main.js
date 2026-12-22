@@ -8,7 +8,7 @@ const stage = $('stage'), canvas = $('c');
 const ITEMS = ['I_TULIP', 'I_SUN', 'I_WHEAT', 'I_TOMATO', 'I_LAV', 'I_PUMPKIN', 'I_EGG', 'I_MILK', 'I_FLOUR'];
 const SITES = [['Tulpen', 'I_TULIP'], ['Sonnenblumen', 'I_SUN'], ['Weizen', 'I_WHEAT'], ['Tomaten', 'I_TOMATO'], ['Hühner', 'hen'], ['Lavendel', 'I_LAV'], ['Kühe', 'cow'], ['Mühle', 'mill'], ['Kürbisse', 'I_PUMPKIN'], ['Weizen hinten', 'I_WHEAT']];
 const PLOTS = [null, [1], ['Helfer', 'helper'], [2], ['Kassier', 'REGISTER'], ['Grösserer Stand', 'STAND_S'], [3], ['Mehr Land', 'K_FIELD'], [4], [5], ['Noch grösser', 'STAND_S'], ['Mehr Land', 'K_FIELD'], [6], [7], ['Mehr Land', 'K_FIELD'], [8], [9]].map(p => p && (p.length === 1 ? SITES[p[0]] : p));
-const HINTS = ['', 'Lauf durch die Blumen. Geerntet wird von selbst.', 'Bring die Ernte hinter die Theke.', 'Hol dir das Geld neben der Theke.', 'Bleib auf dem markierten Feld stehen, um es zu kaufen.'];
+const HINTS = ['', 'Lauf durch die Blumen. Geerntet wird von selbst.', 'Bring die Ernte hinter die Theke.', 'Hol dir das Geld neben der Theke.', 'Bleib auf dem markierten Feld stehen, um es zu kaufen.', 'Der Stand ist voll. Bring den Rest auf den Kompost, das düngt deine Beete.'];
 const GEAR = [['Korb', 'K_BASKET', v => `Platz für ${v} Waren`], ['Sichel', 'K_SICKLE', v => `Erntet ${v.toFixed(1).replace('.', ',')} m weit`], ['Stiefel', 'K_BOOTS', v => `Tempo ${Math.round(v)} %`]];
 const TOOLS = [['Fliessband', 'belt', 15], ['Lagerkiste', 'CRATE', 150], ['Regner', 'sprinkler', 90], ['Abreissen', 'K_TRASH', null]];
 
@@ -39,12 +39,12 @@ const SPECIAL = {
   cow: [[['COW_HEAD', at(0, 0, 0)]], { yaw: .45, pitch: .2 }], mill: [[['MILL', at(0, 0, 0)], ['SAILS', at(0, 3.38, 1.3, .92)]], { yaw: .35, pitch: .2 }],
   belt: [[['BELT', at(0, 0, 0)], ['CHEVRON', at(0, .385, -.2)], ['CHEVRON', at(0, .385, .25)]], { yaw: .9, pitch: .65 }], sprinkler: [[['SPRINKLER', at(0, 0, 0)], ['SPR_HEAD', at(0, .75, 0)]], {}],
   flowers: [[['SUNFLOWER', at(0, 0, 0)], ['TULIP', at(-.36, 0, .22, 1.15), lin(0xf4456c)], ['TULIP', at(.36, 0, .24, 1.05), lin(0xffffff)]], { yaw: .2, pitch: .3 }],
-  COIN: [[['COIN', at(0, 0, 0)]], { yaw: .32, pitch: .22, fill: .98 }], K_SICKLE: [[['K_SICKLE', at(0, 0, 0)]], { yaw: .2, pitch: .08, fill: .94 }], K_HAMMER: [[['K_HAMMER', at(0, 0, 0)]], { yaw: .4, pitch: .2 }], K_FIELD: [[['K_FIELD', at(0, 0, 0)]], { yaw: .5, pitch: .5 }], I_SUN: [[['I_SUN', at(0, 0, 0)]], { yaw: .3, pitch: .95 }],
+  COIN: [[['COIN', at(0, 0, 0)]], { yaw: .32, pitch: .22, fill: .98 }], K_SICKLE: [[['K_SICKLE', at(0, 0, 0)]], { yaw: -.3, pitch: .18, fill: .94 }], K_HAMMER: [[['K_HAMMER', at(0, 0, 0)]], { yaw: .4, pitch: .2 }], K_FIELD: [[['K_FIELD', at(0, 0, 0)]], { yaw: .5, pitch: .5 }], I_SUN: [[['I_SUN', at(0, 0, 0)]], { yaw: .3, pitch: .95 }],
 };
 const icons = {}, icon = (k, size = 176) => icons[k + size] ??= (() => { const [parts, view] = SPECIAL[k] ?? [[[k, at(0, 0, 0)]], { yaw: .5, pitch: .5 }]; const c = gl.icon(parts.map(([m, x, t]) => [MESH[m], x, t]), size, view); c.url = c.toDataURL(); return c; })();
 const src = k => icon(k).url; window.__icon = icon;
 $('money').firstElementChild.src = src('COIN');
-stage.style.setProperty('--coin', `url("${src('COIN')}")`); $('load').firstElementChild.src = src('K_BASKET'); $('bGear').firstElementChild.src = src('K_SICKLE'); $('bHelp').firstElementChild.src = src('helper'); $('bBuild').firstElementChild.src = src('K_HAMMER');
+stage.style.setProperty('--coin', `url("${src('COIN')}")`); $('load').firstElementChild.src = src('K_BASKET'); $('bGear').firstElementChild.src = src('K_BOOTS'); $('bHelp').firstElementChild.src = src('helper'); $('bBuild').firstElementChild.src = src('K_HAMMER');
 
 /* ---- Beschriftung der Bauplätze ---- */
 gl.setAtlas(320, 320, 5, 4); const plotText = [];

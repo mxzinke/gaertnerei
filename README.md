@@ -2,6 +2,8 @@
 
 Gärtnerei-Aufbauspiel fürs Tablet im Hochformat. Läuft als PWA komplett offline, der Spielstand bleibt auf dem Gerät.
 
+**Spielen: https://mxzinke.github.io/gaertnerei/**
+
 ## Starten
 
 ```sh
@@ -12,9 +14,9 @@ cargo run --release -p bake # nur nötig, wenn sich 3D-Modelle ändern
 
 Voraussetzung: Rust mit `wasm32-unknown-unknown` und Node. Keine npm-Pakete.
 
-`node build.mjs artefakt` legt zusätzlich `dist-artefakt/` an: die Fassung für die private Claude-Seite, ohne Service Worker und damit ohne Offline-Modus.
+`node build.mjs artefakt` legt zusätzlich `dist-artefakt/` an: die Fassung für ein Claude-Artefakt, ohne Service Worker und damit ohne Offline-Modus.
 
-Für die Installation auf dem Tablet muss `dist/` über HTTPS ausgeliefert werden. Es sind nur statische Dateien.
+Jeder Push auf `main` testet, baut und veröffentlicht `dist/` über GitHub Pages (`.github/workflows/pages.yml`).
 
 ## Aufbau
 
@@ -34,8 +36,13 @@ Die Engine schreibt pro Bild alle Instanzen in den WASM-Speicher. Der Renderer l
 - Geld sammelt man selbst ein, bis es einen Kassier gibt.
 - Jeder Helfer bekommt ein Beet, einen Stall oder die Mühle zugewiesen und kann geschult werden.
 - Die Mühle macht aus 2 Weizen 1 Mehl.
+- Ist der Stand für eine Ware voll, wird sie nicht mehr geerntet (Weizen schon, sobald die Mühle steht). Was schon im Korb liegt, nimmt der Kompost neben dem Stand. Jede Ware dort lässt alle Beete ein Stück wachsen.
 - Bei geschlossenem Spiel steht alles still.
 
 ## Spielstand
 
 `store.js` schreibt abwechselnd in zwei IndexedDB-Plätze und zusätzlich nach localStorage. Das Format beginnt mit `GS` und einer Versionsnummer. Bei Änderungen am Format die Version erhöhen und alte Stände in `Game::load` weiter lesen. Die Reihenfolge in `SITES`, `UNLOCKS` und `ITEM` ist Teil des Formats: nur hinten anfügen.
+
+## Schrift
+
+Grandstander, SIL Open Font License 1.1, siehe `web/grandstander-OFL.txt`.

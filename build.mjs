@@ -1,5 +1,5 @@
 // Baut das Spiel nach dist/. `node build.mjs serve` startet danach einen lokalen Server,
-// `node build.mjs artefakt` legt zusätzlich die Fassung für die private Claude-Seite nach dist-artefakt/.
+// `node build.mjs artefakt` legt zusätzlich die Fassung für ein Claude-Artefakt nach dist-artefakt/.
 import { execSync } from 'node:child_process'; import { createHash } from 'node:crypto'; import { cpSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs'; import { createServer } from 'node:http'; import { extname, join, normalize } from 'node:path';
 execSync('cargo build --release -p engine --target wasm32-unknown-unknown', { stdio: 'inherit' });
 rmSync('dist', { recursive: true, force: true }); cpSync('web', 'dist', { recursive: true }); cpSync('target/wasm32-unknown-unknown/release/engine.wasm', 'dist/engine.wasm');

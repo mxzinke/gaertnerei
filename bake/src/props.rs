@@ -228,28 +228,29 @@ fn coin() -> Mesh {
     }
     m
 }
+/// Sichel: breite Klinge mit dickem Rücken und hellem Schliff, runder Holzgriff.
 fn sickle() -> Mesh {
-    let mut blade = Mesh::default();
-    // Heller Schliff, blauer Stahlrücken und dunkle Aussenkante.
-    for i in 0..28 {
-        let point = |j: i32, t: f32| {
-            let f = j as f32 / 28.;
-            let a = -0.52 + f * 3.64;
-            let r = 0.425 - t * (0.21 * (1. - f.powf(2.4)) + 0.002);
-            (a.cos() * r, a.sin() * r)
-        };
-        for (u, v, color) in [(0., 0.16, STEEL), (0.16, 0.71, hex(0x7394b8)), (0.71, 1., hex(0xd7f4ff))] {
-            blade.add(prism(&[point(i, v), point(i, u), point(i+1, u), point(i+1, v)], 0.067, color));
-        }
-    }
+    let (rim, steel, shine) = (hex(0x47608a), hex(0x93b6da), hex(0xdff2ff));
+    let rows: Vec<_> = (0..=30).map(|j| {
+        let f = j as f32 / 30.; let a = -0.42 + f * 3.25; let r = 0.4 + 0.03 * f; let w = 0.012 + 0.27 * ((0.14 + 0.86 * f) * PI).sin().max(0.).powf(0.8);
+        let p = |t: f32, z: f32| v(a.cos() * (r - w * t), a.sin() * (r - w * t), z * (1. - f * 0.45));
+        vec![(p(0., 0.06), rim), (p(0.15, 0.06), rim), (p(0.18, 0.052), steel), (p(0.72, 0.026), steel), (p(0.75, 0.024), shine), (p(1., 0.), shine), (p(0.75, -0.024), shine), (p(0.18, -0.052), steel), (p(0., -0.06), rim)]
+    }).collect();
     let grip = group![
-        lathe(&[(0., 0.), (0.089, 0.), (0.108, 0.044), (0.087, 0.32), (0.094, 0.45), (0., 0.46)], 16, hex(0xef4830)),
-        cyl(0.108, 0.112, 0.081, SUN).at(0., 0.396, 0.),
-        cyl(0.109, 0.108, 0.05, hex(0x9d391c)).at(0., 0.013, 0.),
-        cyl(0.067, 0.069, 0.123, STEEL).at(0., 0.46, 0.),
-        sph(0.036, SUN).at(0., 0.122, 0.088)
-    ].at(0., -0.53, 0.).rot(0., 0., -0.53);
-    group![blade, grip.at(0.274, -0.145, 0.)].rot(0., 0., -0.18)
+        lathe(&[(0., -0.02), (0.07, -0.015), (0.108, 0.03), (0.112, 0.08), (0.084, 0.19), (0.092, 0.33), (0.078, 0.42), (0., 0.43)], 18, hex(0xd58a43)).paint(|p, c| c.mix(hex(0xa65a28), (0.12 - p.1) * 5.)),
+        cyl(0.089, 0.083, 0.085, CORAL).at(0., 0.375, 0.), cyl(0.05, 0.036, 0.1, rim).at(0., 0.45, 0.)
+    ].at(0., -0.5, 0.).scale(1.3, 1.08, 1.3).rot(0., 0., -0.42);
+    group![loft(&rows), grip.at(0.335, -0.14, 0.)].rot(0., 0., 0.75)
+}
+/// Komposthaufen in einem offenen Lattenkasten.
+fn compost() -> Mesh {
+    let mut m = Mesh::default(); let soil = hex(0x6b4428);
+    for x in [-1f32, 1.] { for z in [-1f32, 1.] { m.add(rbox(0.12, 0.72, 0.12, 0.03, WOOD3).at(x * 0.46, 0.36, z * 0.4)) } }
+    for (k, y) in [0.14, 0.34, 0.54].into_iter().enumerate() { let c = if k % 2 == 0 { WOOD } else { WOOD2 }; for q in [-1f32, 1.] { if k < 2 || q < 0. { m.add(rbox(1., 0.14, 0.06, 0.02, c).at(0., y, q * 0.42)) } m.add(rbox(0.06, 0.14, 0.86, 0.02, c).at(q * 0.48, y, 0.)) } }
+    m.add(blob(&|p: V3| s_ell(p, v(0., 0.3, -0.02), v(0.47, 0.42, 0.42)) + noise(p * 7.) * 0.02, v(-0.6, 0.05, -0.6), v(0.6, 0.9, 0.6), 0.05, soil).paint(|p, c| c.mix(hex(0x8f6238), (p.1 - 0.45) * 3.)));
+    for i in 0..7 { let a = i as f32 * 2.4; let r = 0.12 + 0.03 * i as f32; m.add(leaf_k(0.2, 0.07, 0.6, 0.15, 3, if i % 3 == 0 { hex(0xe8b13c) } else { LEAF }, LEAF2).rot(0.9, a, 0.).at(a.sin() * r, 0.7 - r * r * 1.6, a.cos() * r)) }
+    m.add(rbox(0.34, 0.26, 0.04, 0.03, CREAM).at(0., 0.3, 0.475)); for q in [-1f32, 1.] { m.add(leaf_k(0.17, 0.06, 0., 0., 3, LEAF2, LEAF).rot(0., 0., q * 0.7).at(0., 0.23, 0.505)) }
+    m
 }
 fn misc() -> Vec<Model> {
     let hay = group![cyl(0.42, 0.42, 0.72, hex(0xf0c95a)).rot(0., 0., PI / 2.).at(0.36, 0.42, 0.), ring(0.425, 0.022, CORAL).rot(0., 0., PI / 2.).at(0.17, 0.42, 0.), ring(0.425, 0.022, CORAL).rot(0., 0., PI / 2.).at(-0.17, 0.42, 0.), ring(0.27, 0.02, hex(0xd3a63c)).rot(0., 0., PI / 2.).at(0.36, 0.42, 0.), ring(0.13, 0.02, hex(0xd3a63c)).rot(0., 0., PI / 2.).at(0.36, 0.42, 0.)];
@@ -269,6 +270,7 @@ fn misc() -> Vec<Model> {
         md("STAR", 0., false, { let mut m = Mesh::default(); for i in 0..5 { m.add(prism(&[(0., 0.), (0.05, 0.07), (0., 0.19), (-0.05, 0.07)], 0.05, hex(0xffe066)).rot(0., 0., i as f32 * 1.2566)) } m }),
         md("PUFF", 0., false, ell_n(0.12, 0.12, 0.12, 9, 6, hex(0xfffaf0))),
         md("K_BOOTS", 0.2, false, { let b = group![lathe(&[(0.115, 0.1), (0.125, 0.2), (0.14, 0.42), (0.155, 0.5), (0.13, 0.5), (0., 0.44)], 16, TEAL), ring(0.145, 0.024, CREAM).at(0., 0.49, 0.), blob(&|p: V3| smax(smin(s_ell(p, v(0., 0.12, 0.11), v(0.135, 0.11, 0.21)), s_ell(p, v(0., 0.16, 0.), v(0.125, 0.16, 0.13)), 0.05), 0.045 - p.1, 0.02), v(-0.2, 0., -0.2), v(0.2, 0.4, 0.4), 0.05, TEAL), rbox(0.27, 0.055, 0.46, 0.025, DARK).at(0., 0.03, 0.08)]; group![b.clone().rot(0., -0.15, 0.).at(0.17, 0., 0.05), b.rot(0., 0.12, 0.).at(-0.17, 0., -0.05)] }),
+        md("COMPOST", 0.2, true, compost()),
         md("K_SICKLE", 0.04, false, sickle()),
         md("K_HAMMER", 0.1, false, group![line(v(0., 0., 0.), v(0., 0.72, 0.), 0.05, 0.045, WOOD), rbox(0.5, 0.22, 0.22, 0.05, STEEL2).at(0., 0.78, 0.), rbox(0.08, 0.26, 0.26, 0.04, STEEL).at(0.24, 0.78, 0.), rbox(0.08, 0.26, 0.26, 0.04, STEEL).at(-0.24, 0.78, 0.)].rot(0., 0., 0.5)),
         md("K_BASKET", 0.2, false, group![basket(), tube(&[v(-0.26, 0.36, 0.), v(-0.18, 0.62, 0.), v(0.18, 0.62, 0.), v(0.26, 0.36, 0.)], 0.024, 0.024, 8, 5, false, WOOD2)]),
