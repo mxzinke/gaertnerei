@@ -22,7 +22,7 @@ try {
   W = (await WebAssembly.instantiate(bin, {})).instance.exports; mem = W.memory; gl = new Renderer(canvas); gl.loadModels(models);
 } catch (e) { console.error(e); fail(String(e.message).includes('WebGL2') ? 'Dieser Browser kann die 3D-Grafik nicht anzeigen (WebGL2 fehlt).' : 'Das Spiel konnte nicht geladen werden. Prüfe die Verbindung und lade die Seite neu.'); throw e; }
 const f32 = (p, n) => new Float32Array(mem.buffer, p, n), u32 = (p, n) => new Uint32Array(mem.buffer, p, n), u8 = (p, n) => new Uint8Array(mem.buffer, p, n);
-gl.solidGlass = MESH.WING;
+gl.solidGlass = MESH.WING; gl.contact = MESH.CONTACT;
 
 const seed = () => (Math.random() * 2 ** 32) >>> 0; W.start(seed());
 const restore = d => { const p = W.buffer(d.length); u8(p, d.length).set(d); return W.load(seed()) === 1; };
