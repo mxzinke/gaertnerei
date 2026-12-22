@@ -101,7 +101,7 @@ fn buildings() -> Vec<Model> {
     let mut hut = group![rbox(1.5, 1.35, 1.4, 0.05, CREAM).at(0., 0.68, 0.), prism(&[(-0.7, 0.), (0.7, 0.), (0., 0.58)], 1.48, CREAM).rot(0., PI / 2., 0.).at(0., 1.33, 0.), rbox(0.6, 1.02, 0.08, 0.03, WOOD3).at(-0.3, 0.52, 0.7), rbox(0.48, 0.92, 0.08, 0.03, LEAF).at(-0.3, 0.48, 0.72), sph(0.035, SUN).at(-0.14, 0.48, 0.78), rbox(0.46, 0.44, 0.08, 0.03, WOOD2).at(0.4, 0.82, 0.7), rbox(0.34, 0.32, 0.08, 0.03, hex(0x8fdcf2)).at(0.4, 0.82, 0.72), rbox(0.5, 0.14, 0.18, 0.04, WOOD).at(0.4, 0.54, 0.78), rbox(1.6, 0.14, 1.5, 0.04, hex(0xb9bcc4)).at(0., 0.07, 0.)];
     for s in [-1f32, 1.] { hut.add(plank_roof(1.85, 1.08, 0.7, 4, SUN, hex(0xf0ae1f)).rot(0., if s > 0. { 0. } else { PI }, 0.).at(0., 1.98, 0.)) } for (i, c) in [0xf2466a, 0xffb62e, 0xff8fb4].iter().enumerate() { hut.add(sph(0.06, hex(*c)).at(0.26 + i as f32 * 0.14, 0.66, 0.8)) } hut.add(rbox(1.9, 0.1, 0.13, 0.04, CREAM).at(0., 2.01, 0.));
     vec![md("BED", 0.3, false, bed), md("GH_FRAME", 0.2, false, gf), md("GH_GLASS", 0., false, gg), md("COOP", 0.5, true, coop), md("BARN", 0.5, true, barn), md("MILL", 0.5, true, mill), md("SAILS", 0., false, sails), md("HUT", 0.5, true, hut),
-        md("STAND_S", 0.4, true, stand(5.)), md("STAND_M", 0.4, true, stand(6.6)), md("STAND_L", 0.4, true, stand(8.4))]
+        md("STAND_S", 0.4, true, stand(5.)), md("STAND_M", 0.4, true, stand(6.6)), md("STAND_L", 0.4, true, stand(8.4)), md("STAND_XL", 0.4, true, stand(10.))]
 }
 fn planter() -> Mesh {
     let mut m = group![
