@@ -93,7 +93,7 @@ function showHud() {
 }
 const pool = new Map(); let stampNo = 0;
 function showLabels() {
-  stampNo++; const k = Math.min(1, Math.max(.55, stage.clientWidth / (15.2 * zoom) / 44)).toFixed(2); // kleiner, wenn weit herausgezoomt
+  $('over').classList.toggle('slim', W.shop_stage() > 0); stampNo++; const k = Math.min(1, Math.max(.55, stage.clientWidth / (15.2 * zoom) / 44)).toFixed(2); // kleiner, wenn weit herausgezoomt
   const n = W.label_count(), l = f32(W.labels(), n * 8);
   for (let i = 0; i < n; i++) {
     const o = i * 8, kind = l[o], key = kind + '-' + l[o + 5]; let e = pool.get(key);
