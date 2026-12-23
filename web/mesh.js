@@ -135,4 +135,10 @@ export const MESH = {
   POND: 132,
   DUCK: 133,
   OAK: 134,
+  SHOP_1: 135,
+  SHOP_1_GLASS: 136,
+  SHOP_2: 137,
+  SHOP_2_GLASS: 138,
+  SHOP_3: 139,
+  SHOP_3_GLASS: 140,
 };
