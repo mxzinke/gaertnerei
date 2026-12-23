@@ -22,7 +22,7 @@ try {
   W = (await WebAssembly.instantiate(bin, {})).instance.exports; mem = W.memory; gl = new Renderer(canvas); gl.loadModels(models);
 } catch (e) { console.error(e); fail(String(e.message).includes('WebGL2') ? 'Dieser Browser kann die 3D-Grafik nicht anzeigen (WebGL2 fehlt).' : 'Das Spiel konnte nicht geladen werden. Prüfe die Verbindung und lade die Seite neu.'); throw e; }
 const f32 = (p, n) => new Float32Array(mem.buffer, p, n), u32 = (p, n) => new Uint32Array(mem.buffer, p, n), u8 = (p, n) => new Uint8Array(mem.buffer, p, n);
-gl.solidGlass = MESH.WING;
+gl.solidGlass = MESH.WING; gl.contact = MESH.CONTACT;
 
 const seed = () => (Math.random() * 2 ** 32) >>> 0; W.start(seed());
 const restore = d => { const p = W.buffer(d.length); u8(p, d.length).set(d); return W.load(seed()) === 1; };
@@ -34,16 +34,17 @@ let saveOff = false, saveOk = true; const save = () => { if (!saveOff) saveOk = 
 const at = (x, y, z, s = 1) => [s, 0, 0, x, 0, s, 0, y, 0, 0, s, z], lin = h => [16, 8, 0].map(s => ((h >> s & 255) / 255) ** 2.2);
 const SKIN = lin(0xf8c9a4);
 const SPECIAL = {
-  helper: [[['HEAD', at(0, 0, 0), SKIN], ['HAIR_UNDER', at(0, 0, 0), lin(0x5d3825)], ['HAT_CAP', at(0, .365, 0), lin(0xffc531)], ['TORSO_STRIPE', at(0, -.5, 0), lin(0x4fae5a)], ['APRON', at(0, -.5, 0), lin(0x2f8f55)]], { yaw: .4, pitch: .12, fill: .95 }],
+  helper: [[['HEAD', at(0, 0, 0), SKIN], ['HAIR_UNDER', at(0, 0, 0), lin(0x5d3825)], ['HAT_CAP', at(0, .403, -.015), lin(0xffc531)], ['TORSO_STRIPE', at(0, -.5, 0), lin(0x4fae5a)], ['APRON', at(0, -.5, 0), lin(0x2f8f55)]], { yaw: .31, pitch: .055, fill: .96 }],
   hen: [[['HEN_BODY', at(0, 0, 0)], ['HEN_HEAD', at(0, .5, .17)], ['HEN_LEG', at(.08, .16, 0)], ['HEN_LEG', at(-.08, .16, 0)]], { yaw: .75, pitch: .25 }],
   cow: [[['COW_HEAD', at(0, 0, 0)]], { yaw: .45, pitch: .2 }], mill: [[['MILL', at(0, 0, 0)], ['SAILS', at(0, 3.38, 1.3, .92)]], { yaw: .35, pitch: .2 }],
   belt: [[['BELT', at(0, 0, 0)], ['CHEVRON', at(0, .385, -.2)], ['CHEVRON', at(0, .385, .25)]], { yaw: .9, pitch: .65 }], sprinkler: [[['SPRINKLER', at(0, 0, 0)], ['SPR_HEAD', at(0, .75, 0)]], {}],
   flowers: [[['SUNFLOWER', at(0, 0, 0)], ['TULIP', at(-.36, 0, .22, 1.15), lin(0xf4456c)], ['TULIP', at(.36, 0, .24, 1.05), lin(0xffffff)]], { yaw: .2, pitch: .3 }],
-  COIN: [[['COIN', at(0, 0, 0)]], { yaw: -.25, pitch: .12 }], K_SICKLE: [[['K_SICKLE', at(0, 0, 0)]], { yaw: .3, pitch: .1 }], K_HAMMER: [[['K_HAMMER', at(0, 0, 0)]], { yaw: .4, pitch: .2 }], K_FIELD: [[['K_FIELD', at(0, 0, 0)]], { yaw: .5, pitch: .5 }], I_SUN: [[['I_SUN', at(0, 0, 0)]], { yaw: .3, pitch: .95 }],
+  COIN: [[['COIN', at(0, 0, 0)]], { yaw: .32, pitch: .22, fill: .98 }], K_SICKLE: [[['K_SICKLE', at(0, 0, 0)]], { yaw: .2, pitch: .08, fill: .94 }], K_HAMMER: [[['K_HAMMER', at(0, 0, 0)]], { yaw: .4, pitch: .2 }], K_FIELD: [[['K_FIELD', at(0, 0, 0)]], { yaw: .5, pitch: .5 }], I_SUN: [[['I_SUN', at(0, 0, 0)]], { yaw: .3, pitch: .95 }],
 };
 const icons = {}, icon = (k, size = 176) => icons[k + size] ??= (() => { const [parts, view] = SPECIAL[k] ?? [[[k, at(0, 0, 0)]], { yaw: .5, pitch: .5 }]; const c = gl.icon(parts.map(([m, x, t]) => [MESH[m], x, t]), size, view); c.url = c.toDataURL(); return c; })();
 const src = k => icon(k).url; window.__icon = icon;
-$('money').firstElementChild.src = src('COIN'); $('load').firstElementChild.src = src('K_BASKET'); $('bGear').firstElementChild.src = src('K_SICKLE'); $('bHelp').firstElementChild.src = src('helper'); $('bBuild').firstElementChild.src = src('K_HAMMER');
+$('money').firstElementChild.src = src('COIN');
+stage.style.setProperty('--coin', `url("${src('COIN')}")`); $('load').firstElementChild.src = src('K_BASKET'); $('bGear').firstElementChild.src = src('K_SICKLE'); $('bHelp').firstElementChild.src = src('helper'); $('bBuild').firstElementChild.src = src('K_HAMMER');
 
 /* ---- Beschriftung der Bauplätze ---- */
 gl.setAtlas(320, 320, 5, 4); const plotText = [];
@@ -79,7 +80,7 @@ document.querySelectorAll('.close').forEach(b => b.onclick = () => sheet(null));
 let sheetKey = '';
 function refreshSheet() {
   const m = W.money(); if (openSheet === 'gear') {
-    const h = GEAR.map(([n, k, f], i) => { const l = hud.gear[i], c = W.gear_cost(i); return `<div class="row"><img src="${src(k)}" alt=""><div><b>${n}, Stufe ${l + 1}</b><small>${f(W.gear_value(i, l))}${c ? `<br>Nächste Stufe: ${f(W.gear_value(i, l + 1))}` : ''}</small></div><button class="act" data-g="${i}" ${!c || c > m ? 'disabled' : ''}>${c ? num(c) : 'Fertig'}</button></div>`; }).join(''); if (h !== sheetKey) $('gearRows').innerHTML = sheetKey = h;
+    const h = GEAR.map(([n, k, f], i) => { const l = hud.gear[i], c = W.gear_cost(i); return `<div class="row"><img src="${src(k)}" alt=""><div><b>${n}, Stufe ${l + 1}</b><small>${f(W.gear_value(i, l))}${c ? `<br>Nächste Stufe: ${f(W.gear_value(i, l + 1))}` : ''}</small></div><button class="act${c ? ' price' : ''}" data-g="${i}" aria-label="${c ? n + ' verbessern für ' + num(c) : n + ' fertig'}" ${!c || c > m ? 'disabled' : ''}>${c ? num(c) : 'Fertig'}</button></div>`; }).join(''); if (h !== sheetKey) $('gearRows').innerHTML = sheetKey = h;
   } else if (openSheet === 'help') {
     const c = W.helper_cost(); $('hire').hidden = !c; $('hire').disabled = c > m; $('hire').textContent = `Einstellen ${num(c)}`;
     const h = Array.from({ length: hud.helpers }, (_, i) => { const [job, lv] = hud.help[i], t = W.train_cost(i); const jobs = SITES.map(([n, k], j) => hud.open[j] ? `<button data-h="${i}" data-j="${j}" aria-pressed="${job === j}" aria-label="${n}"><img src="${src(k)}" alt=""></button>` : '').join(''); return `<div class="row"><img src="${src('helper')}" alt=""><div><b>${SITES[job] ? SITES[job][0] : 'Macht Pause'}, Stufe ${lv + 1}</b><div class="jobs">${jobs}<button data-h="${i}" data-j="255" aria-pressed="${job === 255}">Pause</button></div></div><button class="act" data-t="${i}" ${!t || t > m ? 'disabled' : ''}>${t ? 'Schulen ' + num(t) : 'Profi'}</button></div>`; }).join(''); if (h !== sheetKey) $('helpRows').innerHTML = sheetKey = h;

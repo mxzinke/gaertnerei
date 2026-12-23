@@ -69,7 +69,13 @@ impl View {
     fn person(&mut self, a: &Actor, t: f32, front_carry: bool, wave: f32) {
         if !self.seen(a.x, 0.8, a.z, 3.) { return }
         let l = &a.look; let k = (a.spd / 2.2).min(1.); let s = a.ph.sin(); let c = a.ph.cos(); let run = (a.spd / 4.5).min(1.); let idle = (t * 2.1 + a.x).sin(); let carry = !a.carry.is_empty();
-        let bob = (c.abs() - 0.5) * 0.05 * k + idle * 0.006 * (1. - k); let root = Mat::at(a.x, 0., a.z).ry(a.yaw).su(l.size);
+        let bob = (c.abs() - 0.5) * 0.05 * k + idle * 0.006 * (1. - k); let hero = l.kind == 0;
+        // Wartende schauen sich im Garten um. Laufrichtung und Waren bleiben unverändert.
+        let glance = if l.kind >= 3 && a.z > 12.35 {
+            (1. - k) * (t * 0.67 + a.x * 2. + l.style as f32).sin()
+        } else { 0. };
+        let root = Mat::at(a.x, 0., a.z).ry(a.yaw + glance * 0.86).su(l.size * if hero { 1.16 } else { 1. });
+        self.put_in(1, CONTACT, &root.t(0., 0.018, 0.).s(1.05, 1., 0.82), W1, 0.);
         let pants = l.pants; let skirt = l.kind == 5; let legc = if skirt { l.skin } else { pants }; let low = match l.kind { 0 => LEG_BOOT, 4 => LEG_SNEAK, _ => LEG_LOW }; let lowc = if l.kind == 0 { col(0x27b0a3) } else { legc };
         for (sd, sw) in [(-1f32, s), (1., -s)] {
             let hip = root.t(sd * 0.115, 0.455 + bob * 0.6, 0.).rx(-sw * (0.62 + run * 0.35) * k); self.put(LEG_UP, &hip, legc, 0.);
@@ -84,14 +90,17 @@ impl View {
             5 => { self.put(TORSO, &tor, l.shirt, 0.); self.put(SKIRT, &tor.rx(-0.05 * k), l.shirt, 0.) }
             _ => { self.put(TORSO, &tor, l.shirt, 0.); self.put(HIPS, &tor, pants, 0.) }
         }
-        let head = tor.t(0., 0.5, 0.01).ry(-s * 0.1 * k + if k < 0.2 { (t * 0.7 + a.z * 2.).sin() * 0.16 } else { 0. }).rx(-0.05 * k - run * 0.1 + idle * 0.012).rz(-s * 0.02 * k);
+        let head = tor.t(0., 0.51, 0.025).ry(glance * 0.72 - s * 0.1 * k + if k < 0.2 { (t * 0.7 + a.z * 2.).sin() * 0.16 } else { 0. }).rx(-0.05 * k - run * 0.1 + idle * 0.024 - if hero { 0.31 } else { 0.17 }).rz(-s * 0.02 * k + glance * 0.08).su(if hero { 1.15 } else { 1.08 });
         self.put(HEAD, &head, l.skin, 0.);
         let style = [HAIR_SHORT, HAIR_BOB, HAIR_BUN, HAIR_TAIL, HAIR_CURL][l.style as usize]; if l.hat == 0 { self.put(style, &head, l.hair, 0.) } else { self.put(HAIR_UNDER, &head, l.hair, 0.) }
-        match l.hat { 1 => self.put(HAT_STRAW, &head.t(0., 0.4, -0.05).rx(-0.3), W1, 0.), 2 => self.put(HAT_CAP, &head.t(0., 0.365, -0.015).rx(-0.14), l.hatc, 0.), 3 => self.put(HAT_SUN, &head.t(0., 0.39, -0.045).rx(-0.24), l.hatc, 0.), _ => {} }
+        match l.hat { 1 => self.put(HAT_STRAW, &head.t(0., 0.415, -0.025).rx(-0.23), W1, 0.), 2 => self.put(HAT_CAP, &head.t(0., 0.397, -0.015).rx(-0.2), l.hatc, 0.), 3 => self.put(HAT_SUN, &head.t(0., 0.39, -0.045).rx(-0.24), l.hatc, 0.), _ => {} }
         let hold = front_carry && carry; let low_arm = if l.kind == 0 || l.kind == 1 { ARM_GLOVE } else { ARM_LOW };
         for (sd, sw) in [(-1f32, -s), (1., s)] {
             let (mut up, mut el, mut out) = (-sw * (0.55 + run * 0.4) * k - 0.02, -0.25 - 0.75 * run * k, 0.2 + 0.05 * idle); if hold { up = -0.55; el = -1.05; out = 0.12 } if a.reach > 0. && sd > 0. { let q = (a.reach * PI).sin(); up = lerp(up, -1.5, q); el = lerp(el, -0.3, q) } if wave > 0. && sd > 0. { up = -0.15; el = -0.2; out = 2.45 + (t * 13.).sin() * 0.3 }
-            let sh = tor.t(sd * 0.215, 0.375, 0.).rz(sd * out).rx(up); self.put(ARM_UP, &sh, l.shirt, 0.); self.put(low_arm, &sh.t(0., -0.165, 0.).rx(el), l.skin, 0.);
+            let sh = tor.t(sd * 0.215, 0.375, 0.).rz(sd * out).rx(up); self.put(ARM_UP, &sh, if l.kind == 1 { col(0x4fae5a) } else { l.shirt }, 0.); self.put(low_arm, &sh.t(0., -0.165, 0.).rx(el), l.skin, 0.);
+        }
+        if l.kind == 3 && !l.bag {
+            self.put(BAG, &tor.t(0., 0.17, -0.222).ry(PI).su(1.24), l.hatc, 0.);
         }
         if l.kind == 0 { self.put(BASKET, &tor.t(0., 0.08, -0.33).rx(0.06), W1, 0.) } else if l.bag && !hold { self.put(BAG, &tor.t(0.33, -0.05, 0.02).ry(PI / 2.), l.hatc, 0.) }
         // Stapel: fliegende Waren landen auf ihrem Platz
@@ -101,8 +110,8 @@ impl View {
             let m = base.t(wob, y, z0 + bend).ry(if i % 2 == 0 { 0.08 } else { -0.1 }).su(0.9); let w = m.pos(); let mut n = m; for (k, i3) in [3, 7, 11].iter().enumerate() { n.0[*i3] = lerp(q.from[k], w[k], f) } n.0[7] += (f * PI).sin() * 0.7; self.put(ITEM[q.item as usize].mesh, &n, W1, 0.); y += ITEM[q.item as usize].h * 0.92;
         }
     }
-    fn hen(&mut self, a: &Animal, t: f32) { let peck = if a.spd < 0.3 { ((t * 1.3 + a.ph * 0.2).sin() * 3. - 1.6).clamp(0., 1.) } else { 0. }; let b = Mat::at(a.x, 0.06 + (a.ph.sin().abs()) * 0.03 * a.spd, a.z).ry(a.yaw).su(0.92); let m = b.t(0., 0.02, 0.).rz(a.ph.sin() * 0.06 * a.spd).rx(peck * 0.35); self.put(HEN_BODY, &m, W1, 0.); self.put(HEN_HEAD, &m.t(0., 0.5 - peck * 0.2, 0.17 + peck * 0.14 + (a.ph).sin() * 0.025 * a.spd).rx(peck * 1.1), W1, 0.); for s in [-1f32, 1.] { self.put(HEN_LEG, &b.t(s * 0.08, 0.17, 0.).rx(s * a.ph.sin() * 0.6 * a.spd), W1, 0.) } }
-    fn cow(&mut self, a: &Animal, t: f32) { let graze = if a.spd < 0.3 { ((t * 0.5 + a.ph * 0.1).sin() * 2.).clamp(0., 1.) } else { 0. }; let b = Mat::at(a.x, 0.05, a.z).ry(a.yaw); self.put(COW_BODY, &b.t(0., a.ph.sin().abs() * 0.015 * a.spd, 0.), W1, 0.); self.put(COW_HEAD, &b.t(0., 1.2 - graze * 0.45, 0.82 + graze * 0.14).rx(graze * 0.6 + 0.05).ry((t * 0.6 + a.x).sin() * 0.12), W1, 0.);
+    fn hen(&mut self, a: &Animal, t: f32) { let peck = if a.spd < 0.3 { ((t * 1.3 + a.ph * 0.2).sin() * 3. - 1.6).clamp(0., 1.) } else { 0. }; let b = Mat::at(a.x, 0.06 + (a.ph.sin().abs()) * 0.03 * a.spd, a.z).ry(a.yaw).su(0.92); let m = b.t(0., 0.02, 0.).rz(a.ph.sin() * 0.06 * a.spd).rx(peck * 0.35); self.put_in(1, CONTACT, &Mat::at(a.x, 0.018, a.z).su(0.65), W1, 0.); self.put(HEN_BODY, &m, W1, 0.); self.put(HEN_HEAD, &m.t(0., 0.5 - peck * 0.2, 0.17 + peck * 0.14 + (a.ph).sin() * 0.025 * a.spd).rx(peck * 1.1), W1, 0.); for s in [-1f32, 1.] { self.put(HEN_LEG, &b.t(s * 0.08, 0.17, 0.).rx(s * a.ph.sin() * 0.6 * a.spd), W1, 0.) } }
+    fn cow(&mut self, a: &Animal, t: f32) { let graze = if a.spd < 0.3 { ((t * 0.5 + a.ph * 0.1).sin() * 2.).clamp(0., 1.) } else { 0. }; let b = Mat::at(a.x, 0.05, a.z).ry(a.yaw); self.put_in(1, CONTACT, &b.t(0., -0.032, 0.).s(1.4, 1., 2.3), W1, 0.); self.put(COW_BODY, &b.t(0., a.ph.sin().abs() * 0.015 * a.spd, 0.), W1, 0.); self.put(COW_HEAD, &b.t(0., 1.2 - graze * 0.45, 0.82 + graze * 0.14).rx(graze * 0.6 + 0.05).ry((t * 0.6 + a.x).sin() * 0.12), W1, 0.);
         for (i, (x, z)) in [(-0.2, 0.36), (0.2, 0.36), (-0.2, -0.42), (0.2, -0.42)].iter().enumerate() { let q = if i == 0 || i == 3 { a.ph.sin() } else { -a.ph.sin() }; self.put(COW_LEG, &b.t(*x, 0.6, *z).rx(q * 0.35 * a.spd), W1, 0.) } self.put(COW_TAIL, &b.t(0., 1.02, -0.7).rz((t * 2.3 + a.x).sin() * 0.3), W1, 0.) }
 
     fn belt(&mut self, path: &[(i32, i32)], g: f32, t: f32) {
@@ -123,6 +132,15 @@ impl View {
             let q = Mat::at(p[0], 0., p[2]).ry(*r).su(*s); let sway = if small { 0.35 } else if *m == ROCK { 0. } else { 0.045 }; self.put(*m, &q, *c, sway) }
         self.scenery = sc;
         let mut z = 11.4; while z > north { self.at(HEDGE, -10.2, 0., z, PI / 2., 1.); self.at(HEDGE, 10.2, 0., z, PI / 2., 1.); z -= 1.62 } for i in 0..13 { let x = -9.4 + i as f32 * 1.57; if x.abs() < 1. && g.zone == 3 { continue } self.at(HEDGE, x, 0., north - 0.6, 0., 1.) }
+        // Blumenkübel beidseits des Zugangs. Der Gehweg für die Kundschaft bleibt frei.
+        for side in [-1f32, 1.] {
+            for (i, x) in [2.4, 3.35, 6.8, 7.72, 10.1].iter().enumerate() {
+                let scale = if i % 2 == 0 { 1.24 } else { 0.92 };
+                let base = Mat::at(side * x, 0., 15.54).ry(side * i as f32 * 0.53);
+                self.put(PLANTER, &base.su(scale), col([0xff5275, 0xffb52e, 0xc499ff][i % 3]), 0.);
+                self.put_in(1, CONTACT, &base.t(0., 0.016, 0.).su(scale * 1.34), W1, 0.);
+            }
+        }
         // Standorte
         for (i, (d, s)) in SITES.iter().zip(&g.sites).enumerate() {
             if !s.open || !self.seen(d.x, 1., d.z, 7.) { continue } let k = pop(s.pop);
