@@ -65,6 +65,12 @@ api! {
     fn shop_price() -> f64 { let g = &app().g; if g.stand < SHOP || g.shop >= SHOP_MAX { 0. } else { shop_cost(g.shop) } }
     fn shop_bonus() -> f64 { (app().g.shop_bonus() - 1.) * 100. }
     fn shop_up() -> u32 { let c = shop_price(); let g = &mut app().g; if c == 0. || g.money < c { return 0 } g.money -= c; g.shop += 1; g.events.push(EV_BUILD); let w = g.stand_w(); g.burst(0., COUNTER_Z, w, 12); 1 }
+    /// Stand ausbauen: Nummer des nächsten Ausbaus (-1 fertig), Restpreis, ob er schon zu haben ist, Kundenplätze je Stufe.
+    fn stand_next() -> i32 { app().g.next_stand().map_or(-1, |i| i as i32) }
+    fn stand_price() -> f64 { let g = &app().g; g.next_stand().map_or(0., |i| (UNLOCKS[i].price as f64 - g.paid[i] as f64).ceil()) }
+    fn stand_ready() -> u32 { let g = &app().g; g.next_stand().is_some_and(|i| g.available(i)) as u32 }
+    fn stand_spots(up: u32) -> u32 { SPOTS[(app().g.stand as usize + up as usize).min(SPOTS.len() - 1)].len() as u32 }
+    fn buy_stand() -> u32 { app().g.buy_stand() as u32 }
     /// Nächste Meldung [Nummer, a, b] oder 0.
     fn news() -> *const f32 { let a = app(); if a.g.fun.news.is_empty() { return std::ptr::null() } a.news = a.g.fun.news.remove(0); a.news.as_ptr() }
     /// Zustand der Herausforderungen: [Schwungstufe, Restzeit 0..1, Weg zur nächsten Stufe 0..1, Sterne, nötig, Rang, offene Wahl, 3 Vorteile, 12 Vorteilsstufen (10..22), 3 Ziele je [Art, Ware, Stand, Ziel, Sterne] (22..37), Runde [Zustand 0/1/2, Bogen, Bögen, Zeit, Sollzeit] (37..42), Auftrag [aktiv, Rest, Eilzeit, Ruf, Sorten, 4x(Ware, gewünscht, geladen)] (42..59), Angebote (59), je [Ruf, Eilzeit, Sorten, 4x(Ware, Menge)] (60..93)]
@@ -100,10 +106,11 @@ api! {
     /// 0 leer, 1 baubar, 2 kein Platz, 3 zu teuer, 4 Strecke zu kurz, 5 abreissbar, 6 nichts da, 7 Höchstzahl erreicht
     fn build_state() -> u32 { state(app()) }
     /// Wohin führt die geplante Strecke? Bit 1: Anfang an einer Quelle, Bit 2: Ende an einem Ziel.
-    fn build_ends() -> u32 { let a = app(); if a.tool != 0 || a.plan.is_empty() { return 0 } let p = a.plan.clone(); a.g.add_belt(p, true); let b = a.g.belts.last().unwrap(); let r = b.src.is_some() as u32 | ((b.sink != Sink::Open) as u32) << 1; a.g.belts.pop(); a.g.relink(); r }
+    /// Bei der Kiste: 1, wenn sie an einem Band steht.
+    fn build_ends() -> u32 { let a = app(); if a.tool == CRATE_K { return a.plan.first().is_some_and(|c| [(0, 1), (1, 0), (0, -1), (-1, 0)].iter().any(|d| a.g.on_belt(c.0 + d.0, c.1 + d.1))) as u32 } if a.tool != 0 || a.plan.is_empty() { return 0 } let p = a.plan.clone(); a.g.add_belt(p, true); let b = a.g.belts.last().unwrap(); let r = (b.src.is_some() || b.stops.iter().any(|s| s.0 == 0.)) as u32 | ((b.sink != Sink::Open) as u32) << 1; a.g.belts.pop(); a.g.relink(); r }
     fn build_commit() -> u32 {
         let a = app(); let s = state(a); if s == 5 { let c = a.plan[0]; a.g.remove_at(c.0, c.1); a.plan.clear(); sync(a); return 1 } if s != 1 { return 0 }
-        a.g.money -= build_cost() as f64; let p = std::mem::take(&mut a.plan); if a.tool == 0 { a.g.add_belt(p, false) } else { a.g.things.push((Thing { kind: a.tool, x: p[0].0, z: p[0].1 }, 0.)); a.g.dirty = true; a.g.events.push(EV_BUILD) } sync(a); 1
+        a.g.money -= build_cost() as f64; let p = std::mem::take(&mut a.plan); if a.tool == 0 { a.g.add_belt(p, false) } else { a.g.things.push((Thing { kind: a.tool, x: p[0].0, z: p[0].1 }, 0.)); a.g.sync_stores(); a.g.dirty = true; a.g.events.push(EV_BUILD) } sync(a); 1
     }
     /// Nur für Tests und Vorschaubilder.
     fn cheat(money: f64, unlocks: u32) { let g = &mut app().g; g.money += money; for i in 0..UNLOCKS.len() { if i < unlocks as usize && !g.open[i] { g.unlock(i, true); if let Gives::Helper = UNLOCKS[i].gives { g.hire(0) } } } g.fill_queue() }

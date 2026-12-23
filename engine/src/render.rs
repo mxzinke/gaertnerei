@@ -11,6 +11,8 @@ pub struct View {
     pub w: f32, pub h: f32, pub look: [f32; 2], pub width: f32, pub want: f32, pub zoom: f32, pub pan: [f32; 2], pub cam: P, pub vp: [f32; 16], pub sun_vp: [f32; 16],
     lists: Vec<[Vec<Inst>; 3]>, pub inst: Vec<Inst>, pub draws: Vec<[u32; 4]>, pub labels: Vec<f32>, pub decals: Vec<f32>, pub map: Vec<u8>, scenery: Vec<(usize, P, f32, f32, [f32; 3])>, planes: [[f32; 4]; 4], pub ghost: Vec<(i32, i32)>, pub ghost_kind: u8, pub ghost_ok: bool, ghost_col: Option<[f32; 3]>, pub snap: bool,
 }
+/// Höhe, auf der Ware in einer Kiste liegt.
+const CRATE_Y: f32 = 0.7;
 const W1: [f32; 3] = [1., 1., 1.];
 /// Zuschlag auf das Wiegen: Das Modell wird golden gezeichnet.
 const GOLD: f32 = 2.;
@@ -129,14 +131,14 @@ impl View {
     fn cow(&mut self, a: &Animal, t: f32) { let graze = if a.spd < 0.3 { ((t * 0.5 + a.ph * 0.1).sin() * 2.).clamp(0., 1.) } else { 0. }; let b = Mat::at(a.x, 0.05, a.z).ry(a.yaw); self.put_in(1, CONTACT, &b.t(0., -0.032, 0.).s(1.4, 1., 2.3), W1, 0.); self.put(COW_BODY, &b.t(0., a.ph.sin().abs() * 0.015 * a.spd, 0.), W1, 0.); self.put(COW_HEAD, &b.t(0., 1.2 - graze * 0.45, 0.82 + graze * 0.14).rx(graze * 0.6 + 0.05).ry((t * 0.6 + a.x).sin() * 0.12), W1, 0.);
         for (i, (x, z)) in [(-0.2, 0.36), (0.2, 0.36), (-0.2, -0.42), (0.2, -0.42)].iter().enumerate() { let q = if i == 0 || i == 3 { a.ph.sin() } else { -a.ph.sin() }; self.put(COW_LEG, &b.t(*x, 0.6, *z).rx(q * 0.35 * a.spd), W1, 0.) } self.put(COW_TAIL, &b.t(0., 1.02, -0.7).rz((t * 2.3 + a.x).sin() * 0.3), W1, 0.) }
 
-    fn belt(&mut self, path: &[(i32, i32)], g: f32, t: f32) {
+    fn belt(&mut self, path: &[(i32, i32)], g: f32, run: f32) {
         let n = path.len();
         for i in 0..n {
             let (x, z) = (path[i].0 as f32, path[i].1 as f32); if self.ghost_col.is_none() && !self.seen(x, 0., z, 1.5) { continue }
             let din = if i > 0 { (path[i].0 - path[i - 1].0, path[i].1 - path[i - 1].1) } else if n > 1 { (path[1].0 - path[0].0, path[1].1 - path[0].1) } else { (0, 1) }; let out = if i + 1 < n { (path[i + 1].0 - path[i].0, path[i + 1].1 - path[i].1) } else { din };
             let yaw = (din.0 as f32).atan2(din.1 as f32); let m = Mat::at(x, 0., z).ry(yaw).su(g); let cross = din.1 * out.0 - din.0 * out.1; self.put(if cross == 0 { BELT } else if cross > 0 { BELT_R } else { BELT_L }, &m, W1, 0.); if i == 0 { self.put(BELT_START, &m, W1, 0.) }
         }
-        for i in 0..n * 2 { let q = i as f32 * 0.5 + (t * 1.7) % 0.5 - 0.5; if q > n as f32 - 0.6 { continue } let (x, z, a) = belt_at(path, q); let m = Mat::at(x, 0.385, z).ry(a).su(g); self.put(CHEVRON, &m, W1, 0.) }
+        for i in 0..n * 2 { let q = i as f32 * 0.5 + run % 0.5 - 0.5; if q > n as f32 - 0.6 { continue } let (x, z, a) = belt_at(path, q); let m = Mat::at(x, 0.385, z).ry(a).su(g); self.put(CHEVRON, &m, W1, 0.) }
     }
     fn thing(&mut self, k: u8, x: f32, z: f32, s: f32, t: f32) { if k == 1 { self.at(CRATE, x, 0.03, z, 0., s) } else { self.at(SPRINKLER, x, 0.03, z, 0., s); let a = t * 2.2 + x; self.at(SPR_HEAD, x, 0.75 * s, z, a, s); if self.ghost_col.is_none() { for i in 0..18 { let f = (t * 1.1 + i as f32 / 9.).fract(); let sd = if i < 9 { 0. } else { PI }; let q = a - f * 1.1 + sd; let r = 0.3 + f * 3.1; self.at(DROP, x + q.cos() * r, 0.8 + f * 1.5 - f * f * 2.25, z - q.sin() * r, 0., 1.15 - f * 0.4) } } else { self.ring(x, z, WET_R, t) } } }
 
@@ -188,9 +190,11 @@ impl View {
         if g.hired { self.at(HUT, -8.1, 0., 9.6, 0.15, 1.) } self.at(BARROW, 9.15, 0., 11., -0.9, 1.);
         if let Some(d) = &g.driver { if g.truck_mode == T_DRIVER { self.person(d, t, true, 0.) } }
         if let Some(o) = &g.order { let dy = if o.phase == 1 { 0. } else { (t * 17.).sin() * 0.012 }; let m = Mat::at(o.x, dy, PARK.1); self.put(crate::mesh::VAN, &m, W1, 0.) }
-        for b in &g.belts { self.belt(&b.path, pop(b.pop), t); for q in &b.items { if q.t < 0. && b.src.is_some() { continue } let (x, z, a) = belt_at(&b.path, q.t); self.at(ITEM[q.item as usize].mesh, x, 0.39, z, a, 0.85) }
+        for b in &g.belts { self.belt(&b.path, pop(b.pop), b.run); for q in &b.items { if q.t < 0. && b.src.is_some() { continue } let (x, z, a) = belt_at(&b.path, q.t); let k = q.air; self.at(ITEM[q.item as usize].mesh, lerp(x, q.from[0], k), lerp(0.39, q.from[1], k) + (k * PI).sin() * 0.6, lerp(z, q.from[2], k), a, 0.85) }
             if b.src.is_some() { let (x, z) = (b.path[0].0 as f32, b.path[0].1 as f32); let side = { let s = &SITES[b.src.unwrap()]; if s.kind == Kind::Bed { let (dx, dz) = (s.x - x, s.z - z); let (ex, ez) = (dx.abs() - s.w / 2., dz.abs() - s.d / 2.); if ex > ez { (dx.signum() * 0.62, 0.) } else { (0., dz.signum() * 0.62) } } else { ((s.tray.0 as f32 - x) * 0.55, (s.tray.1 as f32 - z) * 0.55) } }; let q = (b.arm * PI).sin(); let home = (-side.0).atan2(-side.1); let yaw = home + angle(home, b.aim) * q; let m = Mat::at(x + side.0, 0.25, z + side.1).ry(yaw).su(pop(b.pop)); self.put(ARM_BASE, &m, W1, 0.); self.put(ARM_FORE, &m.t(0., 0.95, 0.12).rx(0.35 + q * 0.5), W1, 0.) } }
         for (q, p) in &g.things { if q.kind == SCARE { self.scare(q.x as f32, q.z as f32, pop(*p), t, g.straw.iter().find(|s| s.x == q.x as f32 && s.z == q.z as f32)); continue } self.thing(q.kind, q.x as f32, q.z as f32, pop(*p), t) }
+        // Kisteninhalt: sechs Plätze obenauf, verteilt auf die Sorten
+        for c in &g.stores { let v = c.top(6); let all: u32 = v.iter().map(|q| q.1).sum(); let n = v.len(); for i in 0..6usize.min(all as usize) { let (it, _) = v[i % n]; if v[i % n].1 as usize <= i / n { continue } self.at(ITEM[it as usize].mesh, c.x as f32 + ((i % 3) as f32 - 1.) * 0.24, CRATE_Y, c.z as f32 + (i / 3) as f32 * 0.3 - 0.15, (i as f32 * 1.7).sin() * 0.3, 0.52) } }
         // Figuren
         self.person(&g.player, t, false, 0.); for h in &g.helpers { self.person(&h.a, t, true, 0.) } for c in &g.cust { self.person(&c.a, t, true, if c.gone { c.happy - 0.6 } else { 0. }) } if let Some(c) = &g.cashier { self.person(c, t, true, 0.); self.at(REGISTER, g.pallet_x() - 1.2, 0.98, COUNTER_Z + 0.05, PI, 0.9) }
         for f in &g.fly { let q = f.t.clamp(0., 1.); let p = [0, 1, 2].map(|i| lerp(f.from[i], f.to[i], q)); self.at(f.mesh, p[0], p[1] + (q * PI).sin() * 0.9, p[2], q * 4., 0.9) }
@@ -201,7 +205,7 @@ impl View {
         if let Some(h) = &g.fun.hen { self.hen(&h.a, t); let m = Mat::at(h.a.x, 1.35 + (t * 6.).sin().abs() * 0.25, h.a.z).ry(YAW).rx(-0.55).su(0.7); self.put(ARROW, &m, W1, 0.) }
         if let Some(r) = &g.fun.run { let n = if r.i == 0 { 1 } else { 3 }; for (k, a) in r.arch.iter().enumerate().skip(r.i).take(n) { let first = k == r.i; let sc = if first { 1.08 + (t * 6.).sin() * 0.05 } else { 0.78 - 0.18 * (k - r.i) as f32 }; self.at(ARCH, a.0, 0., a.1, a.2, sc); if first { let m = Mat::at(a.0, 2.35 + (t * 5.).sin().abs() * 0.3, a.1).ry(YAW).rx(-0.55).su(0.9); self.put(ARROW, &m, W1, 0.) } } }
         // Vorschau im Baumodus
-        if !self.ghost.is_empty() { self.ghost_col = Some(if self.ghost_ok { col(0x8ff0a0) } else { col(0xff6a55) }); let p = std::mem::take(&mut self.ghost); if self.ghost_kind == 0 { self.belt(&p, 1., t) } else if self.ghost_kind == SCARE { self.scare(p[0].0 as f32, p[0].1 as f32, 1., t, None) } else { self.thing(self.ghost_kind, p[0].0 as f32, p[0].1 as f32, 1., t) } self.ghost = p; self.ghost_col = None }
+        if !self.ghost.is_empty() { self.ghost_col = Some(if self.ghost_ok { col(0x8ff0a0) } else { col(0xff6a55) }); let p = std::mem::take(&mut self.ghost); if self.ghost_kind == 0 { self.belt(&p, 1., t * 1.7) } else if self.ghost_kind == SCARE { self.scare(p[0].0 as f32, p[0].1 as f32, 1., t, None) } else { self.thing(self.ghost_kind, p[0].0 as f32, p[0].1 as f32, 1., t) } self.ghost = p; self.ghost_col = None }
 
         self.inst.clear(); self.draws.clear();
         for layer in [0usize, 1, 2] { for m in 0..COUNT { let l = &mut self.lists[m][layer]; if l.is_empty() { continue } self.draws.push([m as u32, self.inst.len() as u32, l.len() as u32, layer as u32]); self.inst.append(l) } }
@@ -217,13 +221,18 @@ impl View {
         for f in &g.floats { l(2., proj([f.p[0], f.p[1] + f.t * 0.9, f.p[2]]), f.amount as f32, 0., f.id as f32, 1. - (f.t * 2. - 1.).max(0.)) }
         if let Some(o) = g.order.as_ref().filter(|o| o.phase == 1 && !o.want.is_empty() && g.truck_mode == T_SELF) { let n = o.want.len() as f32; for (i, w) in o.want.iter().enumerate() { if w.2 < w.1 { let q = (i as f32 - (n - 1.) / 2.) * 2.2; l(4., proj([o.x - 0.2 + q * YAW.cos(), 2.3, PARK.1 - q * YAW.sin()]), w.0 as f32, (w.1 - w.2) as f32, 900000. + w.0 as f32, n) } }
             l(5., proj([o.x - 0.2, 3.7, PARK.1]), o.pay as f32 * if o.left > 0. { 2. } else { 1. }, 0., g.fame as f32 * 2. + if o.left > 0. { 1. } else { 0. }, 1.) }
+        // Inhalt einer Kiste in der Nähe, die vier grössten Posten
+        for (i, c) in g.stores.iter().enumerate() { let (cx, cz) = (c.x as f32, c.z as f32); if !g.building && (g.player.x - cx).hypot(g.player.z - cz) < 2.6 { let v = c.top(4); let n = v.len() as f32; for (q, (it, m)) in v.into_iter().enumerate() { let k = (q as f32 - (n - 1.) / 2.) * 2.3; l(4., proj([cx + k * YAW.cos(), 1.5, cz - k * YAW.sin()]), it as f32, m as f32, 700000. + (i * ITEMS + it as usize) as f32, 1.) } } }
+        for (k, b) in g.belts.iter().enumerate() { if b.sink == Sink::Open && b.items.first().is_some_and(|q| q.t > b.path.len() as f32 - 0.8) { let e = b.path[b.path.len() - 1]; l(3., proj([e.0 as f32, 1.2, e.1 as f32]), 0., 0., 600000. + k as f32, 1.) } }
+        // Reicht das Geld für den Laden, hängt am Stand ein Schild
+        if let Some(i) = g.next_stand().filter(|&i| !g.building && g.available(i) && !g.plot(i) && g.money >= UNLOCKS[i].price as f64 - g.paid[i] as f64) { l(7., proj([-g.stand_w() / 2. - 0.6, 2.7, COUNTER_Z]), i as f32, 0., i as f32, 1.) }
         // Was einer Maschine fehlt, zeigt sie, wenn man in der Nähe ist
         for (i, (d, s)) in SITES.iter().zip(&g.sites).enumerate() { if s.open && s.out < 12 && (g.player.x - d.tin.0 as f32).hypot(g.player.z - d.tin.1 as f32) < 7. { let n = d.recipe.len() as f32; for (q, r) in d.recipe.iter().enumerate() { if s.inp[q] < r.1 { l(4., proj([d.tin.0 as f32 + (q as f32 - (n - 1.) / 2.) * 2., 0.9, d.tin.1 as f32]), r.0 as f32, (r.1 - s.inp[q]) as f32, 800000. + (i * 4 + q) as f32, 1.) } } } }
         // Wegweiser am Bildrand für alles, was gerade ruft und nicht zu sehen ist
         if !g.building { let mut far: Vec<(f32, f32, f32)> = vec![]; if let Some(c) = g.fun.crows.iter().find(|c| c.phase == 1) { far.push((0., c.x, c.z)) } if let Some(h) = &g.fun.hen { far.push((1., h.a.x, h.a.z)) } if let Some(r) = &g.fun.run { let a = r.arch[r.i]; far.push((2., a.0, a.1)) }
             if let Some(p) = g.sites.iter().flat_map(|s| s.plants.iter()).filter(|p| p.gold).min_by(|a, b| ((a.x - g.player.x).hypot(a.z - g.player.z)).total_cmp(&(b.x - g.player.x).hypot(b.z - g.player.z))) { far.push((3., p.x, p.z)) }
             for (k, x, z) in far { let (px, py) = proj([x, 0.6, z]); let (x0, x1, y0, y1) = (52., w - 52., 150., h - 150.); if px > 0. && px < w && py > 40. && py < h - 40. { continue } let (cx, cy) = (w / 2., h / 2.); let (dx, dy) = (px - cx, py - cy); let q = ((if dx > 0. { x1 - cx } else { x0 - cx }) / if dx.abs() < 1. { 1. } else { dx }).abs().min(((if dy > 0. { y1 - cy } else { y0 - cy }) / if dy.abs() < 1. { 1. } else { dy }).abs()); l(6., (cx + dx * q, cy + dy * q), k, dy.atan2(dx), k, 1.) } }
-        for (i, u) in UNLOCKS.iter().enumerate() { if g.available(i) && !g.building { let q = g.paid[i] / u.price as f32; self.decals.extend([u.x, u.z, u.w, u.d, i as f32, q, (u.price as f32 - g.paid[i]).ceil(), 0.]) } }
+        for (i, u) in UNLOCKS.iter().enumerate() { if g.plot(i) && !g.building { let q = g.paid[i] / u.price as f32; self.decals.extend([u.x, u.z, u.w, u.d, i as f32, q, (u.price as f32 - g.paid[i]).ceil(), 0.]) } }
         if g.truck && g.truck_mode == T_SELF && !g.building { self.decals.extend([DOCK.0, DOCK.1, 2.4, 2., TRUCK_PLOT as f32, 0., -1., 0.]) }
     }
 

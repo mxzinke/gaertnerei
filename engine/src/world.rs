@@ -101,8 +101,8 @@ pub const GEAR_COST: [[u32; 5]; 3] = [[30, 140, 600, 2600, 12000], [45, 220, 900
 pub const TOOL_COST: [u32; 3] = [15, 150, 90]; // Fliessband je Feld, Lagerkiste, Regner
 /// Vogelscheuche: so weit wirkt sie, so viele Krähen erschreckt sie, bevor sie schief hängt, so lange ruht sie dann.
 pub const SCARE: u8 = 3; pub const SCARE_R: f32 = 4.5; pub const SCARE_N: u8 = 8; pub const SCARE_REST: f32 = 45.; pub const SCARE_MAX: usize = 10;
-/// Lagerkiste: mehr Platz am Stand, und Kunden kaufen je Kiste 10 % mehr.
-pub const CRATE_K: u8 = 1; pub const CRATE_MAX: usize = 20;
+/// Lagerkiste: fasst so viel von jeder Ware, und Kunden kaufen je Kiste 10 % mehr.
+pub const CRATE_K: u8 = 1; pub const CRATE_MAX: usize = 20; pub const CRATE_CAP: u32 = 30;
 /// Reichweite eines Regners.
 pub const WET_R: f32 = 3.75;
 pub const HELPER_COST: [u32; 18] = [90, 300, 900, 2500, 6000, 14000, 32000, 75000, 170000, 400000, 900000, 2000000, 5000000, 12000000, 40000000, 120000000, 300000000, 700000000];

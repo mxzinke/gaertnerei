@@ -41,7 +41,9 @@ Die Engine schreibt pro Bild alle Instanzen in den WASM-Speicher. Der Renderer l
 - Am Lieferwagen wählt man einen von bis zu drei Aufträgen. In der Eilzeit zahlt er doppelt, danach normal, eine Strafe gibt es nicht. Aufträge steigern den Ruf: 2 % mehr auf alles je Punkt, ab 50 noch 1 %.
 - Der Lieferwagen lässt sich unter „Helfer“ umstellen: selbst beladen, Fahrer oder abbestellt. Der Fahrer holt Ware vom Stand und verkauft sie für 15 % mehr, ohne Eilzeit.
 - Der Stand wächst in vier Grössen, danach zu Hofladen, Markthalle und Feinkosthaus (`SHOP_MESH`). Der Laden lässt sich unter „Ausrüstung“ ohne Ende einrichten, 5 % auf alles je Stufe.
-- Lagerkisten: 12 Plätze mehr je Sorte, 10 % grössere Einkäufe und drei Waren mehr je Fahrt des Fahrers. Jede kostet das Doppelte der vorigen, höchstens 20.
+- Lagerkisten fassen 30 von jeder Ware. Neben einem Band nehmen sie auf, was am Ziel zu viel wäre, und legen es wieder auf, wenn es dort knapp wird. Ohne Band bringen und holen Helfer und Spielfigur die Ware. Ein Band darf an einer Kiste enden oder beginnen. Dazu 10 % grössere Einkäufe je Kiste. Jede kostet das Doppelte der vorigen, höchstens 20.
+- Bänder verstopfen nicht: Die Quelle legt nur auf, was am Ziel noch Platz hat. Beim Einmünden kommt knappe Ware zuerst.
+- Der Stand wird unter „Ausrüstung“ an Ort und Stelle zum Hofladen, zur Markthalle und zum Feinkosthaus.
 - Ernteschwung: Wer ohne Pause erntet, steigt bis Stufe 4, läuft schneller, reicht weiter und bekommt je Stufe 35 % des Preises sofort dazu.
 - Goldpflanzen erntet nur die Spielfigur. Gold und Auftragsware brauchen keinen Korbplatz.
 - Krähen fressen reife Beete leer, bis man sie verjagt oder sie nach 14 Sekunden satt sind. Ab und zu büxt ein Huhn aus.

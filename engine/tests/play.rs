@@ -17,6 +17,7 @@ impl Bot {
         if let Some(s) = (0..SITES.len()).filter(|&s| g.sites[s].open && !g.helpers.iter().any(|h| h.job as usize == s)).max_by_key(|&s| ITEM[SITES[s].item as usize].price) { let jobs: Vec<u8> = g.helpers.iter().map(|h| h.job).collect(); if let Some(h) = g.helpers.iter_mut().find(|h| jobs.iter().filter(|j| **j == h.job).count() > 1) { h.job = s as u8; h.fetch = 255 } }
         // Lagerkisten und Laden
         if g.open[5] && !g.tool_max(CRATE_K) && g.money > g.tool_cost(CRATE_K) as f64 * 6. { let c = (0..40).map(|i| (3 + i % 6, 8 - i / 6 * 3)).find(|c| g.free_cell(c.0, c.1) && !g.on_belt(c.0, c.1)); if let Some(c) = c { g.money -= g.tool_cost(CRATE_K) as f64; g.things.push((Thing { kind: CRATE_K, x: c.0, z: c.1 }, 1.)); n += 1 } }
+        if g.stand + 1 >= SHOP && g.buy_stand() { n += 1 }
         if g.stand >= SHOP && g.money > shop_cost(g.shop) * 2. { g.money -= shop_cost(g.shop); g.shop += 1; n += 1 }
         for _ in 0..n { self.buys.push(now) } while g.fun.picks > 0 { let k = g.rng.n(3); g.choose(k); }
         if let Some(s) = (0..SITES.len()).find(|&s| g.sites[s].open && !g.helpers.iter().any(|h| h.job as usize == s)) { let n: Vec<u8> = g.helpers.iter().map(|h| h.job).collect(); if let Some(h) = g.helpers.iter_mut().find(|h| n.iter().filter(|&&j| j == h.job).count() > 1) { h.job = s as u8; h.full = !h.a.carry.is_empty(); h.to = Drop::None; h.fetch = 255 } }
@@ -32,7 +33,7 @@ impl Bot {
             if let Some(h) = &g.fun.hen { return Some((h.a.x, h.a.z, 0.2)) }
         }
         if g.cashier.is_none() && g.cash > 14. { return Some((g.pallet_x(), 9.0, 0.4)) }
-        if let Some(i) = (0..UNLOCKS.len()).filter(|&i| g.available(i)).min_by_key(|&i| UNLOCKS[i].price) { if g.money >= UNLOCKS[i].price as f64 - g.paid[i] as f64 { return Some((UNLOCKS[i].x, UNLOCKS[i].z, 0.25)) } }
+        if let Some(i) = (0..UNLOCKS.len()).filter(|&i| g.plot(i)).min_by_key(|&i| UNLOCKS[i].price) { if g.money >= UNLOCKS[i].price as f64 - g.paid[i] as f64 { return Some((UNLOCKS[i].x, UNLOCKS[i].z, 0.25)) } }
         if !self.aktiv { return None }
         if !g.fun.offers.is_empty() { let k = (0..g.fun.offers.len()).max_by(|&a, &b| (g.fun.offers[a].pay / g.fun.offers[a].time as f64).total_cmp(&(g.fun.offers[b].pay / g.fun.offers[b].time as f64))).unwrap(); g.accept(k); }
         let have = |g: &Game, i: u8| g.player.carry.iter().filter(|c| c.item == i).count() as u32; let open: Vec<(u8, u32)> = g.order.as_ref().filter(|o| o.phase == 1).map_or(vec![], |o| o.want.iter().map(|w| (w.0, w.1 - w.2)).filter(|w| w.1 > 0).collect());
@@ -109,7 +110,7 @@ fn muehle_mahlt() {
 
 #[test]
 fn spielstand_bleibt_erhalten() {
-    let mut g = big(); g.money = 1234.; g.gear = [2, 1, 3]; g.hire(0); g.helpers[0].level = 2; g.add_belt(vec![(2, 0), (2, 1), (2, 2)], true); g.things.push((Thing { kind: 1, x: 3, z: 8 }, 1.)); g.things.push((Thing { kind: SCARE, x: 2, z: 5 }, 1.)); g.stock[4] = 9; g.paid[5] = 12.; g.level[9] = 31; g.fame = 7; g.sites[12].inp = [3, 4, 5]; g.order = Some(Order { want: vec![(1, 6, 2), (12, 3, 0)], x: PARK.0, phase: 1, t: 0., pay: 900., fame: 2, time: 50., left: 20. }); g.fun.stars = 2; g.fun.rank = 5; g.fun.perks[3] = 2; g.shop = 6; g.hire_driver(); g.fun.rate = 12.5; g.fun.goals = vec![Goal { kind: G_PICK, item: 2, need: 20, have: 7, stars: 1 }];
+    let mut g = big(); g.money = 1234.; g.gear = [2, 1, 3]; g.hire(0); g.helpers[0].level = 2; g.add_belt(vec![(2, 0), (2, 1), (2, 2)], true); g.things.push((Thing { kind: 1, x: 3, z: 8 }, 1.)); g.things.push((Thing { kind: SCARE, x: 2, z: 5 }, 1.)); g.sync_stores(); g.stock[4] = 9; g.paid[5] = 12.; g.level[9] = 31; g.fame = 7; g.sites[12].inp = [3, 4, 5]; g.order = Some(Order { want: vec![(1, 6, 2), (12, 3, 0)], x: PARK.0, phase: 1, t: 0., pay: 900., fame: 2, time: 50., left: 20. }); g.fun.stars = 2; g.fun.rank = 5; g.fun.perks[3] = 2; g.shop = 6; g.hire_driver(); g.fun.rate = 12.5; g.fun.goals = vec![Goal { kind: G_PICK, item: 2, need: 20, have: 7, stars: 1 }];
     let s = g.save(); let h = Game::load(&s, 9).expect("lädt"); assert_eq!(h.save(), s); assert_eq!((h.money, h.gear, h.helpers[0].level, h.belts.len(), h.stock[4]), (1234., [2, 1, 3], 2, 1, 9)); assert_eq!((h.scares(), h.side, h.shop, h.driver.is_some()), (1, [true; 2], 6, true)); assert_eq!((h.level[9], h.fame, h.sites[12].inp, h.truck_need(1)), (31, 7, [3, 4, 5], 4)); assert_eq!((h.fun.stars, h.fun.rank, h.fun.perks[3], h.fun.goals[0].have, h.order.as_ref().unwrap().pay), (2, 5, 2, 7, 900.));
     for n in 0..s.len() { let _ = Game::load(&s[..n], 1); } // abgeschnittene Daten dürfen nie abstürzen
 }
