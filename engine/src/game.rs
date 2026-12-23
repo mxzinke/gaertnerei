@@ -25,7 +25,10 @@ pub struct Fly { pub mesh: usize, pub from: P, pub to: P, pub t: f32, pub dur: f
 pub struct Spark { pub mesh: usize, pub p: P, pub v: P, pub t: f32, pub life: f32, pub s: f32 }
 pub struct Float { pub p: P, pub amount: f64, pub t: f32, pub id: u32 }
 #[derive(Clone, Copy, PartialEq)]
-pub struct Thing { pub kind: u8, pub x: i32, pub z: i32 } // 1 Lagerkiste, 2 Regner
+pub struct Thing { pub kind: u8, pub x: i32, pub z: i32 } // 1 Lagerkiste, 2 Regner, 3 Vogelscheuche
+
+/// Zustand einer Vogelscheuche: left Krähen erschreckt sie noch, tilt 0 steht sie, 1 hängt sie, shake wackelt nach.
+pub struct Straw { pub x: f32, pub z: f32, pub left: u8, pub tilt: f32, pub shake: f32 }
 
 /// Auftrag: Ware, gewünscht, geladen. phase 0 kommt, 1 wartet, 2 fährt. Leere Liste: noch keiner gewählt. left: Rest der Eilzeit.
 pub struct Order { pub want: Vec<(u8, u32, u32)>, pub x: f32, pub phase: u8, pub t: f32, pub pay: f64, pub fame: u32, pub time: f32, pub left: f32 }
@@ -35,7 +38,7 @@ pub const EV_ORDER: u8 = 8; pub const EV_PICK: u8 = 1; pub const EV_DROP: u8 = 2
 pub struct Game {
     pub rng: Rng, pub t: f32, pub money: f64, pub earned: f64, pub played: f64,
     pub gear: [u8; 3], pub open: [bool; UNLOCKS.len()], pub paid: [f32; UNLOCKS.len()], pub zone: u8, pub stand: u8, pub stand_pop: f32,
-    pub sites: Vec<SiteState>, pub player: Actor, pub helpers: Vec<Helper>, pub hired: bool, pub cashier: Option<Actor>, pub cust: Vec<Customer>, pub belts: Vec<Belt>, pub things: Vec<(Thing, f32)>,
+    pub sites: Vec<SiteState>, pub player: Actor, pub helpers: Vec<Helper>, pub hired: bool, pub cashier: Option<Actor>, pub cust: Vec<Customer>, pub belts: Vec<Belt>, pub things: Vec<(Thing, f32)>, pub straw: Vec<Straw>, pub side: [bool; 2],
     pub stock: [u32; ITEMS], pub cash: f64, pub fly: Vec<Fly>, pub sparks: Vec<Spark>, pub floats: Vec<Float>, pub events: Vec<u8>, pub ids: u32,
     pub input: [f32; 2], pub building: bool, pub dirty: bool, tcut: f32, tdrop: f32, tcash: f32, tpay: f32, spawn_cd: f32, pub fun: Fun,
     pub level: [u32; ITEMS], pub fame: u32, pub truck: bool, pub order: Option<Order>, next_order: f32,
@@ -56,6 +59,11 @@ impl Actor {
     }
     /// Wie `walk`, nimmt für weite Wege den Mittelweg des Hofs.
     fn route(&mut self, x: f32, z: f32, v: f32, dt: f32) -> bool {
+        // Seitenwiesen erreicht man über den Querweg
+        let (here, there) = (self.x.abs() > 9.6, x.abs() > 9.6); if (here || there) && !(here && there && self.x * x > 0.) && self.z < 9.6 {
+            let dz = LANE - self.z; if here { if dz.abs() > 0.25 { self.walk(self.x, LANE, v, dt) } else { self.walk(self.x.signum() * 9.3, LANE, v, dt) }; return false }
+            let lane = if x < 0. { -0.9 } else { 0.9 }; if dz.abs() < 0.25 || self.x * x > 0. && self.x.abs() > 1.35 && dz.abs() < 3. { self.walk(x.signum() * 10., LANE, v, dt) } else if self.x.abs() > 1.35 { self.walk(lane, self.z, v, dt) } else { self.walk(self.x.clamp(-1.2, 1.2), LANE, v, dt) }; return false
+        }
         if self.z > 9.6 && z < 9.6 { if (self.x - 6.9).abs() > 0.12 { self.walk(6.9, self.z, v, dt) } else { self.walk(6.9, 8.8, v, dt) }; return false }
         let lane = if x + self.x * 0.2 < 0. { -0.9 } else { 0.9 };
         if (z - self.z).abs() > 3. { if self.x.abs() > 1.35 { self.walk(lane, self.z, v, dt) } else { self.walk(self.x.clamp(-1.2, 1.2), z, v, dt) }; false } else { self.walk(x, z, v, dt) }
@@ -76,7 +84,7 @@ impl Game {
             SiteState { open: false, pop: 1., plants, out: 0, inp: [0; 3], t: 0., animals }
         }).collect();
         let look = Look { skin: col(0xf8c9a4), shirt: col(0xf4664f), pants: col(0x3b6cc9), hair: col(0x8a4f2a), style: 0, hat: 1, hatc: [1.; 3], kind: 0, bag: false, size: 1. };
-        let mut g = Game { rng, t: 0., money: 0., earned: 0., played: 0., gear: [0; 3], open: [false; UNLOCKS.len()], paid: [0.; UNLOCKS.len()], zone: 0, stand: 0, stand_pop: 1., sites, player: Actor::new(-1.2, 6.8, look), helpers: vec![], hired: false, cashier: None, cust: vec![], belts: vec![], things: vec![],
+        let mut g = Game { rng, t: 0., money: 0., earned: 0., played: 0., gear: [0; 3], open: [false; UNLOCKS.len()], paid: [0.; UNLOCKS.len()], zone: 0, stand: 0, stand_pop: 1., sites, player: Actor::new(-1.2, 6.8, look), helpers: vec![], hired: false, cashier: None, cust: vec![], belts: vec![], things: vec![], straw: vec![], side: [false; 2],
             stock: [0; ITEMS], cash: 0., fly: vec![], sparks: vec![], floats: vec![], events: vec![], ids: 1, input: [0.; 2], building: false, dirty: true, tcut: 0., tdrop: 0., tcash: 0., tpay: 0., spawn_cd: 0., fun: Fun::new(), level: [0; ITEMS], fame: 0, truck: false, order: None, next_order: 2. };
         g.unlock(0, true); g.stock[0] = 2; g.fill_queue(); g
     }
@@ -91,10 +99,11 @@ impl Game {
             Gives::Cashier => { let mut l = self.random_look(); l.kind = 2; l.hat = 2; l.hatc = col(0x1c9c97); l.shirt = col(0xfffaf0); self.cashier = Some(Actor::new(self.pallet_x() - 1.2, 9., l)) }
             Gives::Stand(k) => { self.stand = k; self.stand_pop = if quiet { 1. } else { 0. }; if !quiet { for c in &mut self.cust { c.spot = c.spot.min(SPOTS[k as usize].len() - 1) } } self.relink() }
             Gives::Zone(k) => { self.zone = self.zone.max(k); }
+            Gives::Side(k) => self.side[k] = true,
             Gives::Truck => { self.truck = true; self.next_order = 1.5 }
         }
         self.dirty = true;
-        if !quiet { self.events.push(EV_UNLOCK); self.burst(u.x, u.z, u.w.min(5.), 22) }
+        if !quiet { self.events.push(EV_UNLOCK); self.burst(u.x, u.z, u.w.min(5.), 22); if let Gives::Side(k) = u.gives { for i in 0..4 { self.burst(SIDE[k] * (10. + i as f32 * 2.6), LANE, 4., 10) } } }
     }
     pub fn burst(&mut self, x: f32, z: f32, w: f32, n: usize) { for i in 0..n { let a = i as f32 / n as f32 * 6.283; let k = self.rng.r(1., 2.6); let star = i % 3 == 0; let v = if star { [a.sin() * k, self.rng.r(3.5, 5.5), a.cos() * k] } else { [a.sin() * k, self.rng.r(0.4, 1.2), a.cos() * k] }; self.sparks.push(Spark { mesh: if star { crate::mesh::STAR } else { crate::mesh::PUFF }, p: [x + a.sin() * w * 0.4, 0.3, z + a.cos() * w * 0.35], v, t: 0., life: self.rng.r(0.6, 1.1), s: self.rng.r(0.8, 1.9) }) } }
 
@@ -164,15 +173,22 @@ impl Game {
     }
     /// Ist ein Feld frei zum Bauen?
     pub fn free_cell(&self, x: i32, z: i32) -> bool {
-        let (fx, fz) = (x as f32, z as f32); if !(-9..=9).contains(&x) || z > 9 || fz - 0.5 < NORTH[self.zone as usize] || (x <= -7 && z >= 8) || (x >= 7 && z >= 8) { return false }
+        let (fx, fz) = (x as f32, z as f32); if x.abs() > 9 { if !self.on_side(fx, fz, 0.5) || DECO.iter().any(|d| d2(fx, fz, d.0, d.1) < (d.2 + 0.4).powi(2)) { return false } } else if z > 9 || fz - 0.5 < NORTH[self.zone as usize] || (x <= -7 && z >= 8) || (x >= 7 && z >= 8) { return false }
         for s in &SITES { let m = if s.kind == Kind::Machine { 0.1 } else { 0.42 }; if (fx - s.x).abs() < s.w / 2. + m && (fz - s.z).abs() < s.d / 2. + m { return false } if s.tray == (x, z) || s.tin == (x, z) { return false } }
         !self.things.iter().any(|t| t.0.x == x && t.0.z == z) && !self.on_belt(x, z)
     }
+    /// Liegt der Punkt auf einer gekauften Seitenwiese, mit Abstand m zum Rand?
+    pub fn on_side(&self, x: f32, z: f32, m: f32) -> bool { (0..2).any(|k| self.side[k] && { let q = x * SIDE[k]; q > SIDE_X.0 - 0.9 && q < SIDE_X.1 - m && z > SIDE_Z.0 + m && z < SIDE_Z.1 - m }) }
+    /// Preis eines Bauteils. Jede weitere Vogelscheuche kostet das Dreifache.
+    pub fn tool_cost(&self, k: u8) -> u32 { if k == SCARE { 800 * 3u32.pow(self.scares() as u32) } else { TOOL_COST[k as usize] } }
+    pub fn scares(&self) -> usize { self.things.iter().filter(|t| t.0.kind == SCARE).count().min(SCARE_MAX) }
+    /// Vogelscheuchen gibt es mit dem ersten zusätzlichen Land.
+    pub fn scare_open(&self) -> bool { self.open[7] }
     pub fn on_belt(&self, x: i32, z: i32) -> bool { self.belts.iter().any(|b| b.path.contains(&(x, z))) }
     pub fn add_belt(&mut self, path: Vec<(i32, i32)>, quiet: bool) { self.belts.push(Belt { path, items: vec![], src: None, sink: Sink::Open, cd: 0.5, pop: if quiet { 1. } else { 0. }, arm: 0., aim: 0. }); self.relink(); self.dirty = true; if !quiet { self.events.push(EV_BUILD) } }
     /// Reisst ab, was auf dem Feld steht, und gibt den Erlös zurück.
     pub fn remove_at(&mut self, x: i32, z: i32) -> u32 {
-        let back = if let Some(i) = self.things.iter().position(|t| t.0.x == x && t.0.z == z) { TOOL_COST[self.things.remove(i).0.kind as usize] } else if let Some(i) = self.belts.iter().position(|b| b.path.contains(&(x, z))) { let b = self.belts.remove(i); b.path.len() as u32 * TOOL_COST[0] } else { 0 };
+        let back = if let Some(i) = self.things.iter().position(|t| t.0.x == x && t.0.z == z) { let k = self.things.remove(i).0.kind; self.tool_cost(k) } else if let Some(i) = self.belts.iter().position(|b| b.path.contains(&(x, z))) { let b = self.belts.remove(i); b.path.len() as u32 * TOOL_COST[0] } else { 0 };
         if back > 0 { self.money += back as f64; self.relink(); self.dirty = true; self.burst(x as f32, z as f32, 1., 8); self.events.push(EV_BUILD) } back
     }
     /// Wohin die Ware am Ende einer Kette von Bändern gelangt.
@@ -221,7 +237,7 @@ impl Game {
 
     /* ---- Spieler ---- */
     pub fn solid(&self, x: f32, z: f32) -> bool {
-        let n = NORTH[self.zone as usize]; if !(-9.2..=9.2).contains(&x) || z < n + 0.5 || z > 13.8 { return true }
+        let n = NORTH[self.zone as usize]; if (!(-9.2..=9.2).contains(&x) || z < n + 0.5 || z > 13.8) && !self.on_side(x, z, 0.5) { return true } if x.abs() > 9.6 && DECO.iter().any(|d| d2(x, z, d.0, d.1) < (d.2 + 0.28).powi(2)) { return true }
         let r = 0.28; let inb = |cx: f32, cz: f32, w: f32, d: f32| (x - cx).abs() < w / 2. + r && (z - cz).abs() < d / 2. + r;
         if inb(0., COUNTER_Z + 0.05, self.stand_w() + 0.7, 1.05) || self.hired && inb(-8., 9.7, 1.5, 1.4) { return true } let c = self.compost(); if inb(c.0, c.1, 0.95, 0.85) { return true }
         SITES.iter().zip(&self.sites).any(|(d, s)| s.open && d.kind != Kind::Bed && (if d.item == FLOUR_ { d2(x, z, d.x, d.z) < 2.6 } else { inb(d.x, d.z, d.w, d.d) } || inb(d.tray.0 as f32, d.tray.1 as f32, 0.6, 0.6) || d.kind == Kind::Machine && inb(d.tin.0 as f32, d.tin.1 as f32, 0.6 * d.recipe.len() as f32, 0.6))) || self.things.iter().any(|t| t.0.kind == 1 && inb(t.0.x as f32, t.0.z as f32, 0.7, 0.7))
@@ -311,14 +327,14 @@ impl Game {
 
     /* ---- Lieferwagen ---- */
     fn step_truck(&mut self, dt: f32) {
-        if !self.truck { return } let Some(mut o) = self.order.take() else { self.next_order -= dt; if self.next_order < 0. { self.order = Some(Order { want: vec![], x: -26., phase: 0, t: 0., pay: 0., fame: 0, time: 0., left: 0. }) } return }; o.t += dt;
+        if !self.truck { return } let Some(mut o) = self.order.take() else { self.next_order -= dt; if self.next_order < 0. { self.order = Some(Order { want: vec![], x: if self.side[1] { -38. } else { -26. }, phase: 0, t: 0., pay: 0., fame: 0, time: 0., left: 0. }) } return }; o.t += dt;
         match o.phase {
             0 => { o.x += ((PARK.0 - o.x) * 1.4).clamp(0.4, 9.) * dt; if PARK.0 - o.x < 0.05 { o.phase = 1; o.t = 0.; if o.want.is_empty() { self.new_offers(); self.events.push(EV_BUILD) } } }
             1 => { if !o.want.is_empty() { o.left = (o.left - dt).max(0.) } if !o.want.is_empty() && o.want.iter().all(|w| w.2 >= w.1) {
                 let fast = o.left > 0.; let pay = o.pay * if fast { 2. } else { 1. }; self.fame += o.fame + fast as u32; self.fun.book[8] += pay; self.count(G_ORDER, 0, 1); if fast { self.count(G_EXPRESS, 0, 1) } self.fun.news.push([if fast { N_EXPRESS } else { N_ORDER } as f32, (o.fame + fast as u32) as f32, 0.]); self.swing(4.); o.phase = 2; o.t = 0.; self.ids += 1; self.floats.push(Float { p: [DOCK.0, 2.2, DOCK.1], amount: pay, t: 0., id: self.ids }); self.events.push(EV_ORDER); self.burst(DOCK.0, DOCK.1, 2., 18);
                 let part = (pay / 10.).floor(); for i in 0..10 { let a = if i == 0 { pay - part * 9. } else { part }; let (x, z) = (self.player.x, self.player.z); self.fly.push(Fly { mesh: crate::mesh::BILL, from: [o.x, 1.4, PARK.1], to: [x, 0.9, z], t: -0.1 * i as f32, dur: 0.45, fx: Fx::Money(a) }) }
             } }
-            _ => { if o.t > 0.7 { o.x += ((o.t - 0.7) * 5.).min(9.) * dt } if o.x > 27. { self.next_order = self.rng.r(4., 8.); return } }
+            _ => { if o.t > 0.7 { o.x += ((o.t - 0.7) * 5.).min(9.) * dt } if o.x > if self.side[0] { 39. } else { 27. } { self.next_order = self.rng.r(4., 8.); return } }
         }
         self.order = Some(o);
     }
@@ -327,21 +343,21 @@ impl Game {
     fn spawn(&mut self, spot: usize, at: Option<usize>) {
         // Fehlende Ware wünscht sich höchstens ein Kunde gleichzeitig, sonst blockiert sie alle Plätze.
         let t = self.types(); let ok: Vec<u8> = t.iter().copied().filter(|&i| self.stock[i as usize] >= 3 || !self.cust.iter().any(|c| c.item == i && !c.gone)).collect(); let t = if ok.is_empty() { t } else { ok }; let item = t[self.rng.n(t.len())]; let most = (2 + self.open.iter().filter(|o| **o).count() / 3).min(9); let want = 1 + self.rng.n(most) as u32; let look = self.random_look(); let left = self.rng.f() < 0.5;
-        let (x, z) = match at { Some(j) => (SPOTS[self.stand as usize][spot], 11.75 + j as f32 * 1.2), None => (if left { -18. } else { 18. }, 14.6 + self.rng.r(-0.35, 0.35)) };
+        let (x, z) = match at { Some(j) => (SPOTS[self.stand as usize][spot], 11.75 + j as f32 * 1.2), None => ((if left { -18. } else { 18. }) * if self.player.x.abs() > 8. { 1.9 } else { 1. }, 14.6 + self.rng.r(-0.35, 0.35)) };
         let mut a = Actor::new(x, z, look); if at.is_some() { a.yaw = std::f32::consts::PI } self.ids += 1; self.cust.push(Customer { a, id: self.ids, spot, item, n: want, want, front: false, wait: 0., gone: false, exit: 0., happy: 0. });
     }
     fn step_customers(&mut self, dt: f32) {
-        let bonus = self.bonus(); let spots = SPOTS[self.stand as usize]; let mut count = vec![0usize; spots.len()]; let mut i = 0;
+        let far = self.player.x.abs() > 8.; let bonus = self.bonus(); let spots = SPOTS[self.stand as usize]; let mut count = vec![0usize; spots.len()]; let mut i = 0;
         while i < self.cust.len() {
             let c = &mut self.cust[i]; c.happy = (c.happy - dt).max(0.);
-            if c.gone { let ex = c.exit; let z = 14.7; let done = if c.a.z < 14. { c.a.walk(c.a.x + ex.signum() * 0.5, z, 2.3, dt); false } else { c.a.walk(ex, z, 2.3, dt) }; if done { self.cust.remove(i); } else { i += 1 } continue }
+            if c.gone { let ex = c.exit; let z = 14.7; let done = if c.a.z < 14. { c.a.walk(c.a.x + ex.signum() * 0.5, z, 2.3, dt); false } else { c.a.walk(ex, z, 2.3, dt) || !far && c.a.x.abs() > 19. }; if done { self.cust.remove(i); } else { i += 1 } continue }
             let j = count[c.spot]; count[c.spot] += 1; let (tx, tz) = (spots[c.spot], 11.75 + j as f32 * 1.2);
             let there = if (c.a.x - tx).abs() > 0.5 && c.a.z > 13.9 { c.a.walk(tx, c.a.z, 2.3, dt); false } else { c.a.walk(tx, tz, 2.3, dt) };
             if there { c.a.turn(std::f32::consts::PI, dt) } c.front = j == 0 && there; c.a.cd -= dt; if c.front { c.wait += dt }
             let it = c.item as usize; let each = price(it as u8, self.level[it]) * bonus;
             if c.front && c.n > 0 && c.a.cd < 0. && self.stock[it] > 0 { c.a.cd = 0.24; c.n -= 1; self.stock[it] -= 1; let p = self.stock_pos(it as u8); self.cust[i].a.take(it as u8, p) }
             else if c.front && c.n == 0 && c.a.cd < -0.3 {
-                let quick = c.wait < 9.; let pay = (c.want as f64 * each).round(); let tip = if quick { (pay / 5.).floor().max(1.) } else { 0. }; c.gone = true; c.happy = 1.6; let left = self.rng.f() < 0.5; let c = &mut self.cust[i]; c.exit = if left { -19. } else { 19. };
+                let quick = c.wait < 9.; let pay = (c.want as f64 * each).round(); let tip = if quick { (pay / 5.).floor().max(1.) } else { 0. }; c.gone = true; c.happy = 1.6; let left = self.rng.f() < 0.5; let c = &mut self.cust[i]; c.exit = if left { -35. } else { 35. };
                 let (x, z) = (c.a.x, c.a.z); self.cash += pay + tip; self.fun.acc += pay + tip; self.fun.book[0] += pay + tip; self.ids += 1; self.floats.push(Float { p: [x, 2.1, z], amount: pay + tip, t: 0., id: self.ids }); self.events.push(EV_SALE);
                 let px = self.pallet_x(); self.fly.push(Fly { mesh: crate::mesh::BILL, from: [x, 1.2, z], to: [px, 0.6, 10.2], t: 0., dur: 0.45, fx: Fx::None });
             }
@@ -358,12 +374,12 @@ impl Game {
             for p in &mut s.plants { if p.g < 1. { let wet = spr.iter().any(|q| d2(q.0, q.1, p.x, p.z) < 14.); p.g = (p.g + dt / d.grow * if wet { 1.6 } else { 1. } * grow).min(1.) } }
             if d.kind == Kind::Pen { s.t += dt; if s.t > d.grow { if s.out < 12 { s.out += 1; s.t = 0. } else { s.t = d.grow } } }
             if d.kind == Kind::Machine && s.out < 12 && d.recipe.iter().zip(&s.inp).all(|(r, n)| *n >= r.1) { s.t += dt; if s.t > d.grow { s.t = 0.; for (r, n) in d.recipe.iter().zip(&mut s.inp) { *n -= r.1 } s.out += 1 } }
-            for a in &mut s.animals { a.wait -= dt; let hen = d.item != 7; let (dx, dz) = (a.tx - a.x, a.tz - a.z); let l = dx.hypot(dz); let v = if hen { 0.85 } else { 0.42 };
+            for a in &mut s.animals { a.wait -= dt; let hen = matches!(d.item, 6 | 11); let (dx, dz) = (a.tx - a.x, a.tz - a.z); let l = dx.hypot(dz); let v = if hen { 0.85 } else { 0.42 };
                 if l > 0.08 { a.x += dx / l * v * dt; a.z += dz / l * v * dt; a.yaw += angle(a.yaw, dx.atan2(dz)) * (dt * 4.).min(1.); a.spd += (1. - a.spd) * dt * 6.; a.ph += dt * if hen { 13. } else { 5. } } else { a.spd *= 1. - (dt * 6.).min(1.); a.ph += dt; if a.wait < 0. { a.wait = self.rng.r(2., 7.); a.tx = d.x + self.rng.r(if hen { -2.5 } else { -1.8 }, if hen { 2.6 } else { 2. }); a.tz = d.z + self.rng.r(if hen { 0. } else { 0.5 }, d.d / 2. - if hen { 0.4 } else { 0.9 }) } } }
         }
     }
     pub fn step(&mut self, dt: f32) {
-        self.t += dt; self.played += dt as f64; self.stand_pop = (self.stand_pop + dt * 1.7).min(1.); for t in &mut self.things { t.1 = (t.1 + dt * 2.).min(1.) }
+        self.t += dt; self.played += dt as f64; self.stand_pop = (self.stand_pop + dt * 1.7).min(1.); for t in &mut self.things { t.1 = (t.1 + dt * 2.).min(1.) } self.step_straw(dt);
         self.step_player(dt); self.step_helpers(dt); self.step_truck(dt); self.step_customers(dt); self.step_sites(dt); self.step_belts(dt); self.step_fun(dt);
         let mut i = 0; while i < self.fly.len() { self.fly[i].t += dt / self.fly[i].dur; if self.fly[i].t < 1. { i += 1; continue } let f = self.fly.swap_remove(i); match f.fx { Fx::Stock(k) => self.stock[k as usize] += 1, Fx::Money(a) => { self.money += a; self.earned += a; self.events.push(EV_COIN) } Fx::In(s, q) => self.sites[s].inp[q] += 1, Fx::Compost => { for s in &mut self.sites { for p in &mut s.plants { if p.g < 1. { p.g = (p.g + 0.02).min(1.) } } } self.sparks.push(Spark { mesh: crate::mesh::PUFF, p: f.to, v: [0., 0.9, 0.2], t: 0., life: 0.5, s: 0.6 }) } Fx::None => {} } }
         for s in &mut self.sparks { s.t += dt / s.life; for k in 0..3 { s.p[k] += s.v[k] * dt } if s.mesh == crate::mesh::STAR { s.v[1] -= 11. * dt } } self.sparks.retain(|s| s.t < 1.);
@@ -409,7 +425,7 @@ impl Game {
         let ni = r.u8()? as usize; for i in 0..ni { let v = u32::from_le_bytes(r.n()?); if i < ITEMS { g.stock[i] = v } }
         let mut ns = 0; for i in 0..r.u8()? as usize { let (o, p) = (r.u8()?, r.u8()?); if i < SITES.len() { g.sites[i].out = o as u32; g.sites[i].inp[0] = p as u32 } ns = i + 1 }
         for _ in 0..r.u16()? { let n = r.u16()?; let mut p = vec![]; for _ in 0..n { p.push((r.u8()? as i8 as i32, r.u8()? as i8 as i32)) } if !p.is_empty() { g.add_belt(p, true) } }
-        for _ in 0..r.u16()? { let q = r.n::<3>()?; if q[0] == 1 || q[0] == 2 { g.things.push((Thing { kind: q[0], x: q[1] as i8 as i32, z: q[2] as i8 as i32 }, 1.)) } }
+        for _ in 0..r.u16()? { let q = r.n::<3>()?; if (1..=SCARE).contains(&q[0]) { g.things.push((Thing { kind: q[0], x: q[1] as i8 as i32, z: q[2] as i8 as i32 }, 1.)) } }
         if v[2] >= 2 {
             for i in 0..ns { let q = r.n::<2>()?; if i < SITES.len() { g.sites[i].inp[1] = q[0] as u32; g.sites[i].inp[2] = q[1] as u32 } }
             for i in 0..ni { let l = u32::from_le_bytes(r.n()?); if i < ITEMS { g.level[i] = l.min(MAX_LEVEL) } } g.fame = u32::from_le_bytes(r.n()?);

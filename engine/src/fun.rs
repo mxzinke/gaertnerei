@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 
 pub const EV_STAGE: u8 = 9; pub const EV_CROW: u8 = 10; pub const EV_ARCH: u8 = 11; pub const EV_STAR: u8 = 12; pub const EV_FAIL: u8 = 13; pub const EV_CAW: u8 = 14; pub const EV_GOLD: u8 = 15;
 /// Meldungen für die Oberfläche: Nummer und zwei Werte.
-pub const N_CROWS: u8 = 1; pub const N_CROWS_DONE: u8 = 2; pub const N_CROWS_GONE: u8 = 3; pub const N_HEN: u8 = 4; pub const N_HEN_DONE: u8 = 5; pub const N_RUN: u8 = 6; pub const N_RUN_DONE: u8 = 7; pub const N_RUN_FAIL: u8 = 8; pub const N_GOAL: u8 = 9; pub const N_ORDER: u8 = 10; pub const N_EXPRESS: u8 = 11; pub const N_RANK: u8 = 12; pub const N_GOLD_LOST: u8 = 13;
+pub const N_CROWS: u8 = 1; pub const N_CROWS_DONE: u8 = 2; pub const N_CROWS_GONE: u8 = 3; pub const N_HEN: u8 = 4; pub const N_HEN_DONE: u8 = 5; pub const N_RUN: u8 = 6; pub const N_RUN_DONE: u8 = 7; pub const N_RUN_FAIL: u8 = 8; pub const N_GOAL: u8 = 9; pub const N_ORDER: u8 = 10; pub const N_EXPRESS: u8 = 11; pub const N_RANK: u8 = 12; pub const N_GOLD_LOST: u8 = 13; pub const N_STRAW: u8 = 14; pub const N_STRAW_DONE: u8 = 15;
 
 /// phase: 0 fliegt an, 1 frisst, 2 flieht
 pub struct Crow { pub x: f32, pub y: f32, pub z: f32, pub yaw: f32, pub phase: u8, pub t: f32, pub cd: f32, pub from: P, pub to: [f32; 2], pub site: usize, pub plant: usize, pub brave: bool }
@@ -26,15 +26,15 @@ pub const SWING: [f32; 6] = [0., 8., 20., 38., 62., 80.];
 
 pub struct Fun {
     pub swing: f32, pub hold: f32, pub stage: u8, pub rate: f64, pub acc: f64, sold: f64, sold_t: f32,
-    gold_cd: f32, crow_cd: f32, hen_cd: f32, run_cd: f32, pub crows: Vec<Crow>, crow_n: u32, crow_hit: u32, pub hen: Option<Hen>, pub run: Option<Run>,
-    pub stars: u32, pub rank: u32, pub picks: u32, pub pick: [u8; 3], pub perks: [u16; PERKS], pub goals: Vec<Goal>, pub offers: Vec<Offer>, pub news: Vec<[f32; 3]>, pub book: [f64; 9], seen: [bool; 3],
+    gold_cd: f32, crow_cd: f32, hen_cd: f32, run_cd: f32, pub crows: Vec<Crow>, crow_n: u32, crow_hit: u32, pub crow_straw: u32, pub hen: Option<Hen>, pub run: Option<Run>,
+    pub stars: u32, pub rank: u32, pub picks: u32, pub pick: [u8; 3], pub perks: [u16; PERKS], pub goals: Vec<Goal>, pub offers: Vec<Offer>, pub news: Vec<[f32; 3]>, pub book: [f64; 9], seen: [bool; 4],
 }
 /// Einnahmen je Quelle, nur zum Abstimmen: Stand, Schwung, Überschuss, Gold, Krähen, Huhn, Runden, Ziele, Aufträge
-impl Fun { pub fn new() -> Self { Fun { swing: 0., hold: 0., stage: 0, rate: 0., acc: 0., sold: 0., sold_t: 0., gold_cd: 25., crow_cd: 30., hen_cd: 40., run_cd: 20., crows: vec![], crow_n: 0, crow_hit: 0, hen: None, run: None, stars: 0, rank: 0, picks: 0, pick: [0, 1, 2], perks: [0; PERKS], goals: vec![], offers: vec![], news: vec![], book: [0.; 9], seen: [false; 3] } } }
+impl Fun { pub fn new() -> Self { Fun { swing: 0., hold: 0., stage: 0, rate: 0., acc: 0., sold: 0., sold_t: 0., gold_cd: 25., crow_cd: 30., hen_cd: 40., run_cd: 20., crows: vec![], crow_n: 0, crow_hit: 0, crow_straw: 0, hen: None, run: None, stars: 0, rank: 0, picks: 0, pick: [0, 1, 2], perks: [0; PERKS], goals: vec![], offers: vec![], news: vec![], book: [0.; 9], seen: [false; 4] } } }
 
 /// Laufgitter für Hofrunden, halbe Meter.
-const GW: usize = 37; const GH: usize = 104;
-fn spot(i: usize) -> (f32, f32) { ((i % GW) as f32 / 2. - 9., (i / GW) as f32 / 2. - 41.5) }
+const GW: usize = 87; const GH: usize = 104;
+fn spot(i: usize) -> (f32, f32) { ((i % GW) as f32 / 2. - 21.5, (i / GW) as f32 / 2. - 41.5) }
 
 impl Game {
     pub fn perk(&self, p: usize) -> f32 { self.fun.perks[p] as f32 }
@@ -86,7 +86,7 @@ impl Game {
             let mut beds: Vec<usize> = (0..SITES.len()).filter(|&i| self.sites[i].open && SITES[i].kind == Kind::Bed && self.sites[i].plants.iter().filter(|p| p.g >= 1.).count() > 5).collect(); if beds.is_empty() { self.fun.crow_cd = 4.; return }
             let s = beds.swap_remove(self.rng.n(beds.len())); let n = 3 + (self.fun.rank / 2).min(6) as usize; let far = self.fun.rank.min(12) as f32;
             for k in 0..n { let p = self.crow_spot(s); let sd = if k % 2 == 0 { 1. } else { -1. }; let from = [SITES[s].x + sd * self.rng.r(9., 13.), self.rng.r(5., 7.), SITES[s].z - 7.]; let brave = self.rng.f() < far * 0.05; self.fun.crows.push(Crow { x: from[0], y: from[1], z: from[2], yaw: 0., phase: 0, t: -0.18 * k as f32, cd: 1.5, from, to: [p.1, p.2], site: s, plant: p.0, brave }) }
-            self.fun.crow_n = n as u32; self.fun.crow_hit = 0; self.events.push(EV_CAW); self.tell(N_CROWS, n as f32, self.fun.seen[0] as u8 as f32); self.fun.seen[0] = true; return
+            self.fun.crow_n = n as u32; self.fun.crow_hit = 0; self.fun.crow_straw = 0; self.events.push(EV_CAW); self.tell(N_CROWS, n as f32, self.fun.seen[0] as u8 as f32); self.fun.seen[0] = true; return
         }
         let (px, pz) = (self.player.x, self.player.z); let r = 1.55 + 0.3 * self.perk(P_SCARE); let mut crows = std::mem::take(&mut self.fun.crows);
         for c in &mut crows {
@@ -100,6 +100,10 @@ impl Game {
                         // Freche Krähen fliegen erst noch ins nächste Beet
                         let other = (0..SITES.len()).filter(|&i| i != c.site && self.sites[i].open && SITES[i].kind == Kind::Bed).min_by(|&a, &b| ((SITES[a].x - c.x).hypot(SITES[a].z - c.z)).total_cmp(&(SITES[b].x - c.x).hypot(SITES[b].z - c.z)));
                         if let (true, Some(s)) = (c.brave, other) { c.brave = false; c.site = s; let q = self.crow_spot(s); c.plant = q.0; c.to = [q.1, q.2]; c.phase = 0; c.cd = 1.2 } else { c.phase = 2; self.fun.crow_hit += 1; let l = (c.x - px).hypot(c.z - pz).max(0.1); c.to = [(c.x - px) / l * 6. + self.rng.r(-3., 3.), (c.z - pz) / l * 6. - 3.] }
+                    } else if let Some(s) = self.straw.iter_mut().filter(|s| !c.brave && c.t > 0.3 && s.left > 0 && (s.x - c.x).hypot(s.z - c.z) < SCARE_R).min_by(|a, b| (a.x - c.x).hypot(a.z - c.z).total_cmp(&(b.x - c.x).hypot(b.z - c.z))) {
+                        // Vor der Vogelscheuche fliehen alle ausser den frechen, Geld gibt es dafür nicht
+                        s.left -= 1; s.shake = 1.; let (dx, dz) = (c.x - s.x, c.z - s.z); let l = dx.hypot(dz).max(0.1); c.phase = 2; c.t = 0.; c.to = [dx / l * 6., dz / l * 6. - 3.]; self.fun.crow_straw += 1; self.events.push(EV_CROW);
+                        if s.left == 0 { let old = self.fun.seen[3]; self.fun.seen[3] = true; self.fun.news.push([N_STRAW as f32, old as u8 as f32, 0.]) }
                     } else if c.t > 14. { c.phase = 2; c.t = 0.; c.to = [self.rng.r(-7., 7.), -7.] }
                 }
                 _ => { c.x += c.to[0] * dt; c.z += c.to[1] * dt; c.y += (2. + c.t * 3.) * dt; c.yaw = c.to[0].atan2(c.to[1]) }
@@ -107,9 +111,17 @@ impl Game {
         }
         let busy = crows.iter().any(|c| c.phase < 2); crows.retain(|c| c.phase < 2 || c.t < 2.2); self.fun.crows = crows;
         if !busy && self.fun.crow_n > 0 {
-            let (n, hit) = (self.fun.crow_n, self.fun.crow_hit); self.fun.crow_n = 0; if hit == n { let a = self.sec(8.); self.earn(a, [px, 2., pz], true); self.tell(N_CROWS_DONE, n as f32, 0.) } else { self.tell(N_CROWS_GONE, (n - hit) as f32, 0.) }
+            let (n, hit, straw) = (self.fun.crow_n, self.fun.crow_hit, self.fun.crow_straw); self.fun.crow_n = 0; if straw >= n { self.tell(N_STRAW_DONE, n as f32, 0.) } else if hit + straw >= n { let a = self.sec(8.); self.earn(a, [px, 2., pz], true); self.tell(N_CROWS_DONE, n as f32, 0.) } else { self.tell(N_CROWS_GONE, (n - hit - straw) as f32, 0.) }
             self.fun.crow_cd = self.rng.r(34., 58.) * (1. - 0.02 * self.fun.rank.min(15) as f32);
         }
+    }
+    /// Vogelscheuchen: hängen nach drei Krähen schief, bis die Spielfigur sie im Vorbeigehen aufrichtet.
+    pub fn step_straw(&mut self, dt: f32) {
+        let at: Vec<(f32, f32)> = self.things.iter().filter(|t| t.0.kind == SCARE).map(|t| (t.0.x as f32, t.0.z as f32)).collect();
+        self.straw.retain(|s| at.contains(&(s.x, s.z))); for (x, z) in at { if !self.straw.iter().any(|s| s.x == x && s.z == z) { self.straw.push(Straw { x, z, left: SCARE_N, tilt: 0., shake: 0. }) } }
+        let (px, pz) = (self.player.x, self.player.z); let mut fixed = vec![];
+        for s in &mut self.straw { s.shake = (s.shake - dt * 1.4).max(0.); let to = 1. - s.left as f32 / SCARE_N as f32; let to = if to < 1. { to * 0.3 } else { 1. }; s.tilt += (to - s.tilt) * (dt * 7.).min(1.); if s.left < SCARE_N && !self.building && (s.x - px).hypot(s.z - pz) < 1.35 { if s.left == 0 { fixed.push([s.x, 1.2, s.z]) } s.left = SCARE_N; s.shake = 1. } }
+        for p in fixed { self.swing(3.); self.events.push(EV_BUILD); for k in 0..7 { let a = k as f32 * 0.9; self.sparks.push(Spark { mesh: crate::mesh::STAR, p, v: [a.sin() * 1.6, 3., a.cos() * 1.6], t: 0., life: 0.6, s: 1. }) } }
     }
     /// Nächster Fressplatz in einem Beet: am liebsten Gold, sonst irgendetwas Reifes.
     fn crow_spot(&mut self, s: usize) -> (usize, f32, f32) { let n = self.sites[s].plants.len(); let mut i = self.rng.n(n); for _ in 0..6 { if self.sites[s].plants[i].g >= 1. { break } i = self.rng.n(n) } if self.rng.f() < 0.25 { if let Some(k) = self.sites[s].plants.iter().position(|p| p.gold) { i = k } } let p = &self.sites[s].plants[i]; (i, p.x, p.z) }
@@ -131,7 +143,7 @@ impl Game {
     /* ---- Hofrunden ---- */
     fn new_run(&mut self) -> Option<Run> {
         let free: Vec<bool> = (0..GW * GH).map(|i| { let (x, z) = spot(i); !self.solid(x, z) && z < 9.4 }).collect();
-        let good: Vec<usize> = (0..GW * GH).filter(|&i| { let (x, z) = spot(i); free[i] && x.abs() < 8.2 && [(0.85, 0.), (-0.85, 0.), (0., 0.85), (0., -0.85)].iter().all(|q| !self.solid(x + q.0, z + q.1)) && z < 8.6 && !SITES.iter().zip(&self.sites).any(|(d, s)| s.open && d.kind == Kind::Bed && (x - d.x).abs() < d.w / 2. + 0.15 && (z - d.z).abs() < d.d / 2. + 0.15) }).collect();
+        let good: Vec<usize> = (0..GW * GH).filter(|&i| { let (x, z) = spot(i); free[i] && [(0.85, 0.), (-0.85, 0.), (0., 0.85), (0., -0.85)].iter().all(|q| !self.solid(x + q.0, z + q.1)) && z < 8.6 && !SITES.iter().zip(&self.sites).any(|(d, s)| s.open && d.kind == Kind::Bed && (x - d.x).abs() < d.w / 2. + 0.15 && (z - d.z).abs() < d.d / 2. + 0.15) }).collect();
         if good.len() < 20 { return None } let near: Vec<usize> = good.iter().copied().filter(|&i| { let p = spot(i); let d = (p.0 - self.player.x).hypot(p.1 - self.player.z); d > 3. && d < 16. }).collect(); let pool = if near.is_empty() { &good } else { &near };
         let mut at = pool[self.rng.n(pool.len())]; let n = 6 + (self.fun.rank as usize / 2).min(8); let mut arch = vec![spot(at)]; let mut yaws = vec![0f32]; let mut len = 0f32;
         while arch.len() < n {
@@ -179,12 +191,13 @@ impl Game {
     pub fn new_offers(&mut self) {
         self.fun.offers.clear(); let count = if self.fame == 0 { 1 } else if self.fun.rank >= 5 { 3 } else { 2 };
         for k in 0..count {
-            let mut t: Vec<u8> = self.types(); let room = self.room() as f32; let kinds = ((1 + k) + self.rng.n(2)).min(4).min(t.len()); let total = room.min(30.) * [0.5, 0.85, 1.3][k] * self.rng.r(0.85, 1.15) * if self.fame == 0 { 0.8 } else { 1. }; let mut want: Vec<(u8, u32, u32)> = vec![]; let (mut wait, mut far, mut side) = (0f32, 0f32, 0f32);
+            // Verarbeitetes nur, wenn die Maschine läuft oder schon etwas bereitliegt
+            let mut t: Vec<u8> = self.types(); t.retain(|&i| (0..SITES.len()).any(|s| self.sites[s].open && SITES[s].item == i && (SITES[s].kind != Kind::Machine || self.sites[s].out > 0 || SITES[s].recipe.iter().zip(&self.sites[s].inp).all(|(r, n)| *n >= r.1)))); let room = self.room() as f32; let kinds = ((1 + k) + self.rng.n(2)).min(4).min(t.len()); let total = room.min(30.) * [0.5, 0.85, 1.3][k] * self.rng.r(0.85, 1.15) * if self.fame == 0 { 0.8 } else { 1. }; let mut want: Vec<(u8, u32, u32)> = vec![]; let (mut wait, mut far, mut side) = (0f32, 0f32, 0f32);
             for _ in 0..kinds {
                 // Neueres kommt öfter dran
                 let i = self.rng.n(t.len()).max(if self.rng.f() < 0.4 { self.rng.n(t.len()) } else { 0 }); let it = t.remove(i); let s = (0..SITES.len()).filter(|&s| self.sites[s].open && SITES[s].item == it).min_by(|&a, &b| SITES[b].z.total_cmp(&SITES[a].z)).unwrap(); let d = &SITES[s]; let mut n = (total / kinds as f32).round().max(2.) as u32;
                 if d.kind != Kind::Bed { n = n.min(3 + 2 * k as u32 + if d.kind == Kind::Machine { 0 } else { 2 }); wait = wait.max((n as f32 - self.sites[s].out as f32).max(0.) * d.grow * 1.1) } else { n = n.min(self.sites[s].plants.len() as u32 + 6) }
-                far = far.max(DOCK.1 - d.z); side += d.x.abs(); want.push((it, n, 0))
+                far = far.max(DOCK.1 - d.z); side += d.x.abs() * if d.x.abs() > 9.6 { 1.7 } else { 1. }; want.push((it, n, 0))
             }
             want.sort(); let n: u32 = want.iter().map(|w| w.1).sum(); let est = (far * 2. + side + 7.) / speed(self.gear[2]) + n as f32 * 0.14 + wait; let time = (est * 0.95 + 4.) * (1. - 0.012 * self.fun.rank.min(20) as f32) * (1. + 0.15 * self.perk(P_TIME));
             let goods: f64 = want.iter().map(|w| w.1 as f64 * self.worth(w.0)).sum::<f64>() * self.bonus(); let pay = goods * 0.4 + self.sec(est as f64 * [0.45, 0.6, 0.85][k]); let pay = pay * (1. + 0.2 * self.fun.perks[P_ORDER] as f64);

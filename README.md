@@ -42,6 +42,8 @@ Die Engine schreibt pro Bild alle Instanzen in den WASM-Speicher. Der Renderer l
 - Ernteschwung: Wer ohne Pause erntet, steigt bis Stufe 4, läuft schneller, reicht weiter und bekommt je Stufe 35 % des Preises sofort dazu.
 - Goldpflanzen erntet nur die Spielfigur. Gold und Auftragsware brauchen keinen Korbplatz.
 - Krähen fressen reife Beete leer, bis man sie verjagt oder sie nach 14 Sekunden satt sind. Ab und zu büxt ein Huhn aus.
+- Vogelscheuchen gibt es im Baumodus, sobald das erste zusätzliche Land gekauft ist. Jede erschreckt im Umkreis von 4,5 m drei Krähen, hängt dann schief und wirkt erst wieder, wenn die Spielfigur vorbeiläuft. Freche Krähen (mehr mit jedem Rang) ignorieren sie. Geld bringt nur, wer selbst verjagt. Jede weitere kostet das Dreifache, höchstens zehn.
+- Der Hof wächst nach hinten und zur Seite: rechts eine Wiese mit Erdbeeren, Schafen und Teich, links ein Weinhang mit Trauben und Kelterei (3 Trauben werden 1 Saft). Beide erreicht man über den Querweg bei `LANE`.
 - Hofrunden: Blumenbögen der Reihe nach durchlaufen, ein bis drei Sterne je nach Zeit. Die Strecken entstehen zufällig auf begehbaren Wegen.
 - Drei Ziele laufen immer, sie bringen Sterne. Genug Sterne ergeben einen Rang und die Wahl aus drei dauerhaften Vorteilen.
 - Belohnungen richten sich nach dem, was der Stand gerade von selbst einbringt (`Game::sec`), damit Mitspielen in jeder Phase lohnt. `VERGLEICH=1` beim Testspieler misst Mitspielen gegen Zuschauen.

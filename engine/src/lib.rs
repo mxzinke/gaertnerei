@@ -38,7 +38,7 @@ api! {
     fn money() -> f64 { app().g.money.floor() }
     fn earned() -> f64 { app().g.earned }
     fn played() -> f64 { app().g.played }
-    /// Zustand für die Oberfläche: [getragen, Platz, Hinweis, Lagerplatz, Helferzahl, eingestellt?, Ausrüstung x3, dann je Helfer (14) Aufgabe+Stufe, dann je Standort offen, dann je Ware Bestand, dann je Ware Stufe, zuletzt Ruf]
+    /// Zustand für die Oberfläche: [getragen, Platz, Hinweis, Lagerplatz, Helferzahl, eingestellt?, Ausrüstung x3, dann je Helfer (18) Aufgabe+Stufe, dann je Standort offen, dann je Ware Bestand, dann je Ware Stufe, zuletzt Ruf]
     fn hud() -> *const f32 { let a = app(); let g = &a.g; let mut h = vec![g.load_n() as f32, g.room() as f32, g.goal().map_or(0., |x| x.0 as f32), g.stock_cap() as f32, g.helpers.len() as f32, g.hired as u8 as f32]; h.extend(g.gear.map(|x| x as f32)); for i in 0..HELPER_COST.len() { let q = g.helpers.get(i); h.push(q.map_or(-1., |x| x.job as f32)); h.push(q.map_or(0., |x| x.level as f32)) } h.extend(g.sites.iter().map(|s| s.open as u8 as f32)); h.extend(g.stock.map(|x| x as f32)); h.extend(g.level.map(|x| x as f32)); h.push(g.fame as f32); a.hud = h; a.hud.as_ptr() }
     /// Sorten veredeln: Preis je Stück bei `up` zusätzlichen Stufen, Kosten und Kauf der nächsten Stufe.
     fn item_price(i: usize, up: u32) -> f64 { let g = &app().g; price(i as u8, g.level[i] + up) * g.bonus() }
@@ -73,14 +73,18 @@ api! {
     fn assign(i: usize, job: u32) { if let Some(h) = app().g.helpers.get_mut(i) { h.job = job as u8; h.full = !h.a.carry.is_empty(); h.fetch = 255; h.to = Drop::None } }
 
     /* Baumodus */
-    fn build_mode(on: u32) { let a = app(); a.g.building = on != 0; a.plan.clear(); a.v.pan = [a.g.player.x * 0.6, a.g.player.z + 1.5]; sync(a) }
+    fn build_mode(on: u32) { let a = app(); a.g.building = on != 0; a.plan.clear(); a.v.pan = [look_x(a.g.player.x), a.g.player.z + 1.5]; sync(a) }
     fn build_tool(t: u32) { let a = app(); a.tool = t as u8; a.plan.clear(); sync(a) }
-    fn build_pan(dx: f32, dy: f32) { let a = app(); let k = a.v.width / a.v.w; let (s, c) = YAW.sin_cos(); let (x, y) = (-dx * k, -dy * k / PITCH.sin()); a.v.pan[0] = (a.v.pan[0] + c * x + s * y).clamp(-8., 8.); a.v.pan[1] = (a.v.pan[1] - s * x + c * y).clamp(NORTH[a.g.zone as usize] + 2., 11.) }
+    fn build_pan(dx: f32, dy: f32) { let a = app(); let k = a.v.width / a.v.w; let (s, c) = YAW.sin_cos(); let (x, y) = (-dx * k, -dy * k / PITCH.sin()); a.v.pan[0] = (a.v.pan[0] + c * x + s * y).clamp(if a.g.side[1] { -19. } else { -8. }, if a.g.side[0] { 19. } else { 8. }); a.v.pan[1] = (a.v.pan[1] - s * x + c * y).clamp(NORTH[a.g.zone as usize] + 2., 11.) }
     fn build_touch(x: f32, y: f32, first: u32) { let a = app(); let (wx, wz) = a.v.pick(x, y, 0.1); touch(a, (wx.round() as i32, wz.round() as i32), first != 0); sync(a) }
     fn build_undo() { let a = app(); a.plan.pop(); sync(a) }
     fn build_len() -> usize { app().plan.len() }
-    fn build_cost() -> u32 { let a = app(); if a.tool > 2 { 0 } else { a.plan.len() as u32 * TOOL_COST[a.tool as usize] } }
-    /// 0 leer, 1 baubar, 2 kein Platz, 3 zu teuer, 4 Strecke zu kurz, 5 abreissbar, 6 nichts da
+    fn build_cost() -> u32 { let a = app(); if a.tool > SCARE { 0 } else { a.plan.len() as u32 * a.g.tool_cost(a.tool) } }
+    /// Preis eines Bauteils, 0 wenn es noch nicht zu haben ist.
+    fn tool_cost(k: u32) -> u32 { let g = &app().g; if k as u8 == SCARE && !g.scare_open() { 0 } else { g.tool_cost(k as u8) } }
+    /// Nur für Tests: Anzahl Vogelscheuchen und wie viele davon schief hängen.
+    fn scares() -> u32 { let g = &app().g; g.straw.len() as u32 * 100 + g.straw.iter().filter(|s| s.left == 0).count() as u32 }
+    /// 0 leer, 1 baubar, 2 kein Platz, 3 zu teuer, 4 Strecke zu kurz, 5 abreissbar, 6 nichts da, 7 genug Vogelscheuchen
     fn build_state() -> u32 { state(app()) }
     /// Wohin führt die geplante Strecke? Bit 1: Anfang an einer Quelle, Bit 2: Ende an einem Ziel.
     fn build_ends() -> u32 { let a = app(); if a.tool != 0 || a.plan.is_empty() { return 0 } let p = a.plan.clone(); a.g.add_belt(p, true); let b = a.g.belts.last().unwrap(); let r = b.src.is_some() as u32 | ((b.sink != Sink::Open) as u32) << 1; a.g.belts.pop(); a.g.relink(); r }
@@ -97,8 +101,8 @@ api! {
     fn place(x: f32, z: f32) { let a = app(); a.g.player.x = x; a.g.player.z = z; a.v.snap = true }
 }
 fn state(a: &App) -> u32 {
-    if a.plan.is_empty() { return 0 } if a.tool == 3 { let c = a.plan[0]; return if a.g.on_belt(c.0, c.1) || a.g.things.iter().any(|t| (t.0.x, t.0.z) == c) { 5 } else { 6 } }
-    if a.plan.iter().any(|c| !a.g.free_cell(c.0, c.1)) { 2 } else if a.tool == 0 && a.plan.len() < 2 { 4 } else if a.g.money < a.plan.len() as f64 * TOOL_COST[a.tool as usize] as f64 { 3 } else { 1 }
+    if a.plan.is_empty() { return 0 } if a.tool > SCARE { let c = a.plan[0]; return if a.g.on_belt(c.0, c.1) || a.g.things.iter().any(|t| (t.0.x, t.0.z) == c) { 5 } else { 6 } }
+    if a.tool == SCARE && a.g.scares() >= SCARE_MAX { 7 } else if a.plan.iter().any(|c| !a.g.free_cell(c.0, c.1)) { 2 } else if a.tool == 0 && a.plan.len() < 2 { 4 } else if a.g.money < a.plan.len() as f64 * a.g.tool_cost(a.tool) as f64 { 3 } else { 1 }
 }
 fn touch(a: &mut App, c: (i32, i32), first: bool) {
     if a.tool != 0 { a.plan = vec![c]; return }
@@ -107,4 +111,4 @@ fn touch(a: &mut App, c: (i32, i32), first: bool) {
     let Some(&(mut x, mut z)) = a.plan.last() else { a.plan.push(c); return };
     while (x, z) != c { if (c.0 - x).abs() >= (c.1 - z).abs() { x += (c.0 - x).signum() } else { z += (c.1 - z).signum() } if a.plan.contains(&(x, z)) || a.g.on_belt(x, z) || a.plan.len() > 80 { break } a.plan.push((x, z)) }
 }
-fn sync(a: &mut App) { let s = state(a); a.v.ghost = if a.tool == 3 { vec![] } else { a.plan.clone() }; a.v.ghost_kind = a.tool; a.v.ghost_ok = matches!(s, 1 | 3 | 4); if a.tool == 3 && !a.plan.is_empty() { a.v.ghost = a.plan.clone(); a.v.ghost_kind = 1; a.v.ghost_ok = false } }
+fn sync(a: &mut App) { let s = state(a); a.v.ghost = if a.tool > SCARE { vec![] } else { a.plan.clone() }; a.v.ghost_kind = a.tool; a.v.ghost_ok = matches!(s, 1 | 3 | 4); if a.tool > SCARE && !a.plan.is_empty() { a.v.ghost = a.plan.clone(); a.v.ghost_kind = 1; a.v.ghost_ok = false } }

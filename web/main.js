@@ -11,15 +11,15 @@ const num = n => {
   const v = n / 1000 ** (k + 2), d = v < 10 ? 2 : v < 100 ? 1 : 0; return (Math.floor(v * 10 ** d + 1e-6) / 10 ** d).toFixed(d).replace('.', ',') + ' ' + UNITS[k];
 };
 const stage = $('stage'), canvas = $('c');
-const ITEMS = ['I_TULIP', 'I_SUN', 'I_WHEAT', 'I_TOMATO', 'I_LAV', 'I_PUMPKIN', 'I_EGG', 'I_MILK', 'I_FLOUR', 'I_BREAD', 'I_APPLE', 'I_HONEY', 'I_CAKE'];
-const NAMES = ['Tulpen', 'Sonnenblumen', 'Weizen', 'Tomaten', 'Lavendel', 'Kürbisse', 'Eier', 'Milch', 'Mehl', 'Brot', 'Äpfel', 'Honig', 'Torten'];
-const SITES = [['Tulpen', 'I_TULIP'], ['Sonnenblumen', 'I_SUN'], ['Weizen', 'I_WHEAT'], ['Tomaten', 'I_TOMATO'], ['Hühner', 'hen'], ['Lavendel', 'I_LAV'], ['Kühe', 'cow'], ['Mühle', 'mill'], ['Kürbisse', 'I_PUMPKIN'], ['Weizen hinten', 'I_WHEAT'], ['Bäckerei', 'BAKERY'], ['Äpfel', 'tree'], ['Konditorei', 'PATISSERIE'], ['Bienen', 'HIVE']];
+const ITEMS = ['I_TULIP', 'I_SUN', 'I_WHEAT', 'I_TOMATO', 'I_LAV', 'I_PUMPKIN', 'I_EGG', 'I_MILK', 'I_FLOUR', 'I_BREAD', 'I_APPLE', 'I_HONEY', 'I_CAKE', 'I_STRAW', 'I_WOOL', 'I_GRAPE', 'I_JUICE'];
+const NAMES = ['Tulpen', 'Sonnenblumen', 'Weizen', 'Tomaten', 'Lavendel', 'Kürbisse', 'Eier', 'Milch', 'Mehl', 'Brot', 'Äpfel', 'Honig', 'Torten', 'Erdbeeren', 'Wolle', 'Trauben', 'Traubensaft'];
+const SITES = [['Tulpen', 'I_TULIP'], ['Sonnenblumen', 'I_SUN'], ['Weizen', 'I_WHEAT'], ['Tomaten', 'I_TOMATO'], ['Hühner', 'hen'], ['Lavendel', 'I_LAV'], ['Kühe', 'cow'], ['Mühle', 'mill'], ['Kürbisse', 'I_PUMPKIN'], ['Weizen hinten', 'I_WHEAT'], ['Bäckerei', 'BAKERY'], ['Äpfel', 'tree'], ['Konditorei', 'PATISSERIE'], ['Bienen', 'HIVE'], ['Erdbeeren', 'I_STRAW'], ['Schafe', 'sheep'], ['Trauben', 'I_GRAPE'], ['Kelterei', 'PRESS']];
 /** Ware je Standort. */
-const SITE_ITEM = [0, 1, 2, 3, 6, 4, 7, 8, 5, 2, 9, 10, 12, 11];
-const PLOTS = [null, [1], ['Helfer', 'helper'], [2], ['Kassier', 'REGISTER'], ['Grösserer Stand', 'STAND_S'], [3], ['Mehr Land', 'K_FIELD'], [4], [5], ['Noch grösser', 'STAND_S'], ['Mehr Land', 'K_FIELD'], [6], [7], ['Mehr Land', 'K_FIELD'], [8], [9], ['Lieferwagen', 'VAN'], ['Mehr Land', 'K_FIELD'], [10], [11], ['Riesiger Stand', 'STAND_S'], ['Mehr Land', 'K_FIELD'], [12], [13]].map(p => p && (p.length === 1 ? SITES[p[0]] : p));
+const SITE_ITEM = [0, 1, 2, 3, 6, 4, 7, 8, 5, 2, 9, 10, 12, 11, 13, 14, 15, 16];
+const PLOTS = [null, [1], ['Helfer', 'helper'], [2], ['Kassier', 'REGISTER'], ['Grösserer Stand', 'STAND_S'], [3], ['Mehr Land', 'K_FIELD'], [4], [5], ['Noch grösser', 'STAND_S'], ['Mehr Land', 'K_FIELD'], [6], [7], ['Mehr Land', 'K_FIELD'], [8], [9], ['Lieferwagen', 'VAN'], ['Mehr Land', 'K_FIELD'], [10], [11], ['Riesiger Stand', 'STAND_S'], ['Mehr Land', 'K_FIELD'], [12], [13], ['Wiese rechts', 'K_FIELD'], [14], [15], ['Weinhang links', 'K_FIELD'], [16], [17]].map(p => p && (p.length === 1 ? SITES[p[0]] : p));
 const HINTS = ['', 'Lauf durch die Blumen. Geerntet wird von selbst.', 'Bring die Ernte hinter die Theke.', 'Hol dir das Geld neben der Theke.', 'Bleib auf dem markierten Feld stehen, um es zu kaufen.', 'Sammle, was über dem Wagen steht, und bring es zum Ladeplatz.', 'Der Lieferwagen ist da. Tippe unten auf einen Auftrag.'];
 const GEAR = [['Korb', 'K_BASKET', v => `Platz für ${v} Waren`], ['Sichel', 'K_SICKLE', v => `Erntet ${v.toFixed(1).replace('.', ',')} m weit`], ['Stiefel', 'K_BOOTS', v => `Tempo ${Math.round(v)} %`]];
-const TOOLS = [['Fliessband', 'belt', 15], ['Lagerkiste', 'CRATE', 150], ['Regner', 'sprinkler', 90], ['Abreissen', 'K_TRASH', null]];
+const TOOLS = [['Fliessband', 'belt', 15], ['Lagerkiste', 'CRATE', 150], ['Regner', 'sprinkler', 90], ['Vogel\u00ADscheuche', 'SCARECROW', 0], ['Abreissen', 'K_TRASH', null]];
 
 /* ---- Laden ---- */
 const fail = t => { $('boot').classList.remove('off'); $('boot').firstElementChild.textContent = t; };
@@ -55,6 +55,7 @@ const SKIN = lin(0xf8c9a4);
 const SPECIAL = {
   helper: [[['HEAD', at(0, 0, 0), SKIN], ['HAIR_UNDER', at(0, 0, 0), lin(0x5d3825)], ['HAT_CAP', at(0, .403, -.015), lin(0xffc531)], ['TORSO_STRIPE', at(0, -.5, 0), lin(0x4fae5a)], ['APRON', at(0, -.5, 0), lin(0x2f8f55)]], { yaw: .31, pitch: .055, fill: .96 }],
   hen: [[['HEN_BODY', at(0, 0, 0)], ['HEN_HEAD', at(0, .5, .17)], ['HEN_LEG', at(.08, .16, 0)], ['HEN_LEG', at(-.08, .16, 0)]], { yaw: .75, pitch: .25 }],
+  sheep: [[['SHEEP_BODY', at(0, 0, 0)], ['SHEEP_HEAD', at(0, .8, .36)], ...[[-.15, .24], [.15, .24], [-.15, -.24], [.15, -.24]].map(([x, z]) => ['SHEEP_LEG', at(x, .38, z)])], { yaw: .7, pitch: .25 }], SCARECROW: [[['SCARECROW', at(0, 0, 0)]], { yaw: .3, pitch: .12, fill: .96 }],
   cow: [[['COW_HEAD', at(0, 0, 0)]], { yaw: .45, pitch: .2 }], mill: [[['MILL', at(0, 0, 0)], ['SAILS', at(0, 3.38, 1.3, .92)]], { yaw: .35, pitch: .2 }],
   belt: [[['BELT', at(0, 0, 0)], ['CHEVRON', at(0, .385, -.2)], ['CHEVRON', at(0, .385, .25)]], { yaw: .9, pitch: .65 }], sprinkler: [[['SPRINKLER', at(0, 0, 0)], ['SPR_HEAD', at(0, .75, 0)]], {}],
   tree: [[['APPLE_TREE', at(0, 0, 0)], ['APPLES', at(0, 0, 0)]], { yaw: .4, pitch: .45 }],
@@ -68,7 +69,7 @@ $('money').firstElementChild.src = src('COIN');
 stage.style.setProperty('--coin', `url("${src('COIN')}")`); $('load').firstElementChild.src = src('K_BASKET'); $('bGear').firstElementChild.src = src('K_BOOTS'); $('bHelp').firstElementChild.src = src('helper'); $('bSort').firstElementChild.src = src('flowers'); $('bBuild').firstElementChild.src = src('K_HAMMER');
 
 /* ---- Beschriftung der Bauplätze ---- */
-gl.setAtlas(320, 320, 5, 5); const plotText = [];
+gl.setAtlas(320, 320, 6, 6); const plotText = [];
 function drawPlot(i, price) {
   if (plotText[i] === price) return; plotText[i] = price; const c = drawPlot.c ??= Object.assign(document.createElement('canvas'), { width: 320, height: 320 }), g = c.getContext('2d'); g.clearRect(0, 0, 320, 320); const [name, k] = PLOTS[i];
   if (price < 0) { g.globalAlpha = .9; g.drawImage(icon('CRATE'), 90, 40, 140, 140); g.globalAlpha = 1; g.textAlign = 'center'; g.lineJoin = 'round'; g.strokeStyle = '#1d4428'; g.fillStyle = '#fff'; g.lineWidth = 9; g.font = '800 46px Grandstander'; g.strokeText('Ladeplatz', 160, 246); g.fillText('Ladeplatz', 160, 246); return gl.setCell(i, c); }
@@ -79,7 +80,7 @@ function drawPlot(i, price) {
 let quality = 1, building = false, zoom = 1, hudKey = '', hud = {};
 function size() { const w = stage.clientWidth, h = stage.clientHeight, d = Math.min(devicePixelRatio || 1, 2) * quality; canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); W.resize(w, h); }
 new ResizeObserver(size).observe(stage); size();
-const readHud = () => { const h = f32(W.hud(), 78); return { n: h[0], cap: h[1], hint: h[2], stockCap: h[3], helpers: h[4], hired: h[5] > 0, gear: [h[6], h[7], h[8]], help: Array.from({ length: 14 }, (_, i) => [h[9 + i * 2], h[10 + i * 2]]), open: Array.from({ length: 14 }, (_, i) => h[37 + i] > 0), stock: Array.from({ length: 13 }, (_, i) => h[51 + i]), level: Array.from({ length: 13 }, (_, i) => h[64 + i]), fame: h[77] }; };
+const readHud = () => { const h = f32(W.hud(), 98); return { n: h[0], cap: h[1], hint: h[2], stockCap: h[3], helpers: h[4], hired: h[5] > 0, gear: [h[6], h[7], h[8]], help: Array.from({ length: 18 }, (_, i) => [h[9 + i * 2], h[10 + i * 2]]), open: Array.from({ length: 18 }, (_, i) => h[45 + i] > 0), stock: Array.from({ length: 17 }, (_, i) => h[63 + i]), level: Array.from({ length: 17 }, (_, i) => h[80 + i]), fame: h[97] }; };
 function showHud() {
   hud = readHud(); const m = W.money(), hint = building || openSheet ? 0 : hud.hint; const k = [m, hud.n, hud.cap, hint, hud.hired, hud.open[2], hud.fame, building, openSheet].join(); if (k === hudKey) return; hudKey = k;
   $('money').lastElementChild.textContent = num(m); $('load').lastElementChild.textContent = `${hud.n}/${hud.cap}`; $('load').classList.toggle('max', hud.n >= hud.cap); $('hint').hidden = !hint; $('hint').textContent = HINTS[hint]; $('bHelp').hidden = !hud.hired; $('bBuild').hidden = !hud.open[2]; $('bSort').hidden = !hud.open[2]; $('dock').hidden = building || !!openSheet; if (openSheet && openSheet !== 'menu') refreshSheet();
@@ -163,12 +164,12 @@ $('file').onchange = async e => { const f = e.target.files[0]; e.target.value = 
 try { sound.on = localStorage.getItem('gaertnerei-ton') !== '0'; } catch {}
 
 /* ---- Baumodus ---- */
-let tool = 0; $('tools').innerHTML = TOOLS.map(([n, k, c], i) => `<button class="tool" data-t="${i}" aria-pressed="${!i}"><img src="${src(k)}" alt="">${n}<small>${c ? num(c) : 'Geld zurück'}</small></button>`).join('');
+const SCARE = 3, WRECK = 4; let tool = 0; $('tools').innerHTML = TOOLS.map(([n, k, c], i) => `<button class="tool" data-t="${i}" aria-pressed="${!i}"><img src="${src(k)}" alt="">${n}<small>${c ? num(c) : 'Geld zurück'}</small></button>`).join('');
 function setBuild(on) { building = on; W.build_mode(+on); $('build').classList.toggle('open', on); hudKey = ''; if (on) buildInfo(); else save(); }
 function buildInfo() {
-  const s = W.build_state(), c = W.build_cost(), n = W.build_len(), ends = tool === 0 && s === 1 ? W.build_ends() : 3;
-  $('cost').textContent = s === 0 ? ['Zieh mit dem Finger eine Strecke vom Beet zur Theke. Zwei Finger verschieben die Ansicht.', 'Tippe auf ein freies Feld. Jede Kiste schafft Platz für 12 weitere Waren pro Sorte.', 'Tippe auf ein freies Feld. In der Nähe wächst alles schneller.', 'Tippe auf das, was weg soll.'][tool] : s === 2 ? 'Hier ist kein Platz.' : s === 3 ? `Kostet ${num(c)}. Dafür fehlt noch Geld.` : s === 4 ? 'Zieh weiter, um die Strecke zu legen.' : s === 5 ? 'Abreissen und Geld zurückbekommen?' : s === 6 ? 'Hier steht nichts zum Abreissen.' : tool ? `Kostet ${num(c)}.` : `${n} Felder für ${num(c)}. ${!(ends & 1) ? 'Der Anfang liegt an keinem Beet oder Stall.' : !(ends & 2) ? 'Das Ende führt noch nirgends hin.' : 'Passt.'}`;
-  $('ok').disabled = s !== 1 && s !== 5; $('ok').textContent = tool === 3 ? 'Abreissen' : 'Bauen'; $('undo').disabled = !n; $('undo').hidden = tool !== 0;
+  const s = W.build_state(), sc = W.tool_cost(SCARE), sb = $('tools').children[SCARE]; sb.hidden = !sc; sb.lastElementChild.textContent = num(sc); const c = W.build_cost(), n = W.build_len(), ends = tool === 0 && s === 1 ? W.build_ends() : 3;
+  $('cost').textContent = s === 0 ? ['Zieh mit dem Finger eine Strecke vom Beet zur Theke. Zwei Finger verschieben die Ansicht.', 'Tippe auf ein freies Feld. Jede Kiste schafft Platz für 12 weitere Waren pro Sorte.', 'Tippe auf ein freies Feld. In der Nähe wächst alles schneller.', 'Tippe auf ein freies Feld neben einem Beet. Sie verscheucht drei Krähen, danach musst du sie im Vorbeigehen aufrichten.', 'Tippe auf das, was weg soll.'][tool] : s === 2 ? 'Hier ist kein Platz.' : s === 3 ? `Kostet ${num(c)}. Dafür fehlt noch Geld.` : s === 4 ? 'Zieh weiter, um die Strecke zu legen.' : s === 5 ? 'Abreissen und Geld zurückbekommen?' : s === 6 ? 'Hier steht nichts zum Abreissen.' : s === 7 ? 'Mehr als zehn Vogelscheuchen gehen nicht.' : tool === SCARE ? `Kostet ${num(c)}. Der Ring zeigt, wie weit sie wirkt.` : tool ? `Kostet ${num(c)}.` : `${n} Felder für ${num(c)}. ${!(ends & 1) ? 'Der Anfang liegt an keinem Beet oder Stall.' : !(ends & 2) ? 'Das Ende führt noch nirgends hin.' : 'Passt.'}`;
+  $('ok').disabled = s !== 1 && s !== 5; $('ok').textContent = tool === WRECK ? 'Abreissen' : 'Bauen'; $('undo').disabled = !n; $('undo').hidden = tool !== 0;
 }
 $('bBuild').onclick = () => setBuild(true); $('buildX').onclick = () => setBuild(false); $('undo').onclick = () => { W.build_undo(); buildInfo(); }; $('ok').onclick = () => { W.build_commit(); buildInfo(); save(); };
 $('tools').onclick = e => { const b = e.target.closest('.tool'); if (!b) return; tool = +b.dataset.t; W.build_tool(tool); for (const q of $('tools').children) q.setAttribute('aria-pressed', q === b); buildInfo(); };
@@ -197,7 +198,7 @@ for (const n of ['contextmenu', 'gesturestart', 'dblclick']) document.addEventLi
 /* ---- Herausforderungen: Ziele, Schwung, Runde, Aufträge, Vorteile ---- */
 for (const k of ['K_STAR', 'K_SWIRL', 'K_CLOCK', 'K_SCARE', 'K_FLAG', 'K_CLOVER']) SPECIAL[k] = [[[k, at(0, 0, 0)]], { yaw: .28, pitch: .2, fill: .94 }];
 const GOALS = [i => [ITEMS[i], NAMES[i] + ' ernten'], () => ['gold', 'Gold finden'], () => ['CROW', 'Krähen verjagen'], () => ['VAN', 'Aufträge'], () => ['K_CLOCK', 'Eilaufträge'], () => ['K_SWIRL', 'Voller Schwung'], () => ['K_FLAG', 'Hofrunde ★★'], () => ['hen', 'Huhn einfangen'], () => ['K_BASKET', 'Selbst verkaufen']];
-const PERKS = [['Grosser Korb', 'K_BASKET', 'Drei Plätze mehr im Korb'], ['Langer Atem', 'K_SWIRL', 'Schwung hält eine halbe Sekunde länger'], ['Erntelohn', 'COIN', 'Schwung zahlt ein Viertel mehr'], ['Glücksklee', 'K_CLOVER', 'Goldpflanzen wachsen häufiger'], ['Goldhändler', 'gold', 'Gold bringt 30 % mehr'], ['Gute Uhr', 'K_CLOCK', '15 % mehr Eilzeit'], ['Grosskunden', 'VAN', 'Aufträge zahlen 20 % mehr'], ['Flinke Helfer', 'helper', 'Helfer laufen 6 % schneller'], ['Stammkundschaft', 'REGISTER', 'Alle Preise steigen um 10 %'], ['Vogelscheuche', 'K_SCARE', 'Krähen fliehen früher und verlieren mehr Geld'], ['Rundenprofi', 'K_FLAG', 'Hofrunden zahlen ein Viertel mehr'], ['Guter Boden', 'K_FIELD', 'Alles wächst 6 % schneller']];
+const PERKS = [['Grosser Korb', 'K_BASKET', 'Drei Plätze mehr im Korb'], ['Langer Atem', 'K_SWIRL', 'Schwung hält eine halbe Sekunde länger'], ['Erntelohn', 'COIN', 'Schwung zahlt ein Viertel mehr'], ['Glücksklee', 'K_CLOVER', 'Goldpflanzen wachsen häufiger'], ['Goldhändler', 'gold', 'Gold bringt 30 % mehr'], ['Gute Uhr', 'K_CLOCK', '15 % mehr Eilzeit'], ['Grosskunden', 'VAN', 'Aufträge zahlen 20 % mehr'], ['Flinke Helfer', 'helper', 'Helfer laufen 6 % schneller'], ['Stammkundschaft', 'REGISTER', 'Alle Preise steigen um 10 %'], ['Krähenschreck', 'K_SCARE', 'Krähen fliehen früher vor dir und verlieren mehr Geld'], ['Rundenprofi', 'K_FLAG', 'Hofrunden zahlen ein Viertel mehr'], ['Guter Boden', 'K_FIELD', 'Alles wächst 6 % schneller']];
 let fun = null; const sec = t => t.toFixed(1).replace('.', ',') + ' s', stars = (n, of = 3) => `<span class="stars">${'★'.repeat(n)}<i>${'★'.repeat(of - n)}</i></span>`, put = (el, h) => { if (el._h !== h) el.innerHTML = el._h = h; };
 $('swing').firstElementChild.src = src('K_SWIRL');
 const jobRow = (l, step) => { let h = ''; for (let i = 0; i < l.length; i += step) { const left = step === 3 ? l[i + 1] - l[i + 2] : l[i + 1]; h += `<span class="${left ? '' : 'ok'}"><img src="${src(ITEMS[l[i]])}" alt="${NAMES[l[i]]}">${left || '✓'}</span>`; } return h; };
@@ -230,8 +231,9 @@ const NEWS = {
   4: old => ['hen', old ? 'Ein Huhn ist ausgebüxt!' : 'Ein Huhn ist ausgebüxt! Fang es ein, es hat Goldeier dabei.'], 5: () => ['hen', 'Gefangen! Zwei Goldeier für dich.'],
   6: old => ['K_FLAG', old ? 'Eine Hofrunde steht bereit.' : 'Hofrunde: Lauf durch den Blumenbogen, dann schnell durch alle weiteren.'], 7: (n, q) => ['K_FLAG', `Hofrunde geschafft ${stars(n)}`], 8: () => ['K_FLAG', 'Zu langsam. Die nächste Runde kommt bald.'],
   9: n => ['K_STAR', `Ziel erreicht: ${n} ${n === 1 ? 'Stern' : 'Sterne'}`], 10: n => ['VAN', `Auftrag erledigt, ${n} Ruf`], 11: n => ['K_CLOCK', `In der Eilzeit! Doppelter Lohn, ${n} Ruf`], 12: () => ['K_STAR', 'Neuer Rang! Oben links wartet ein Vorteil.'], 13: () => ['CROW', 'Eine Krähe hat dein Gold gefressen!'],
+  14: old => ['SCARECROW', old ? 'Eine Vogelscheuche hängt schief.' : 'Eine Vogelscheuche hängt schief. Lauf hin und richte sie auf.'], 15: () => ['SCARECROW', 'Die Vogelscheuchen haben alle Krähen vertrieben!'],
 };
-const BAD = [3, 8, 13];
+const BAD = [3, 8, 13, 14];
 function showNews() {
   for (let p; (p = W.news());) { const [k, a, b] = f32(p, 3), [i, t] = NEWS[k](a, b), el = document.createElement('div'); el.className = 'toast' + (BAD.includes(k) ? ' bad' : ''); el.innerHTML = `<img src="${src(i)}" alt=""><span>${t}</span>`; const box = $('toasts'); while (box.children.length > 1) box.firstChild.remove(); box.append(el); setTimeout(() => el.remove(), t.length > 40 ? 5200 : 2600); }
 }

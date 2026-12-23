@@ -1,7 +1,7 @@
 //! Feste Daten: Waren, Standorte, Bauplätze, Zonen.
 use crate::mesh::*;
 
-pub const ITEMS: usize = 13;
+pub const ITEMS: usize = 17;
 pub const TULIP_: u8 = 0; pub const WHEAT_: u8 = 2; pub const FLOUR_: u8 = 8;
 pub struct Item { pub price: u32, pub mesh: usize, pub h: f32 }
 pub const ITEM: [Item; ITEMS] = [
@@ -9,6 +9,7 @@ pub const ITEM: [Item; ITEMS] = [
     Item { price: 9, mesh: I_TOMATO, h: 0.25 }, Item { price: 8, mesh: I_LAV, h: 0.22 }, Item { price: 18, mesh: I_PUMPKIN, h: 0.33 },
     Item { price: 11, mesh: I_EGG, h: 0.22 }, Item { price: 20, mesh: I_MILK, h: 0.3 }, Item { price: 24, mesh: I_FLOUR, h: 0.28 },
     Item { price: 75, mesh: I_BREAD, h: 0.24 }, Item { price: 40, mesh: I_APPLE, h: 0.25 }, Item { price: 60, mesh: I_HONEY, h: 0.3 }, Item { price: 210, mesh: I_CAKE, h: 0.28 },
+    Item { price: 28, mesh: I_STRAW, h: 0.24 }, Item { price: 36, mesh: I_WOOL, h: 0.26 }, Item { price: 95, mesh: I_GRAPE, h: 0.26 }, Item { price: 420, mesh: I_JUICE, h: 0.34 },
 ];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -17,7 +18,7 @@ pub struct Site { pub kind: Kind, pub item: u8, pub x: f32, pub z: f32, pub w: f
 const fn bed(item: u8, x: f32, z: f32, mesh: usize, sp: f32, rows: usize, grow: f32) -> Site { Site { kind: Kind::Bed, item, x, z, w: 5.2, d: 3.8, mesh, sp, rows, grow, tray: (99, 99), recipe: &[], tin: (99, 99) } }
 const fn pen(item: u8, x: f32, z: f32, w: f32, d: f32, mesh: usize, grow: f32, tray: (i32, i32)) -> Site { Site { kind: Kind::Pen, item, x, z, w, d, mesh, sp: 0., rows: 0, grow, tray, recipe: &[], tin: (99, 99) } }
 const fn machine(item: u8, x: f32, z: f32, w: f32, d: f32, mesh: usize, grow: f32, tray: (i32, i32), recipe: &'static [(u8, u32)], tin: (i32, i32)) -> Site { Site { kind: Kind::Machine, item, x, z, w, d, mesh, sp: 0., rows: 0, grow, tray, recipe, tin } }
-pub const SITES: [Site; 14] = [
+pub const SITES: [Site; 18] = [
     bed(0, -5.6, 5., TULIP, 0.7, 6, 11.), bed(1, 5.6, 5., SUNFLOWER, 0.92, 3, 13.),
     bed(2, -5.6, -0.4, WHEAT, 0.56, 6, 18.), bed(3, 5.6, -0.4, TOMATO, 0.96, 3, 14.),
     pen(6, -5.9, -7.2, 6., 4.8, COOP, 2.6, (-4, -4)),
@@ -27,6 +28,9 @@ pub const SITES: [Site; 14] = [
     bed(5, 5.6, -23.2, PUMPKIN, 1.18, 3, 24.), bed(2, -5.6, -23.2, WHEAT, 0.56, 6, 18.),
     machine(9, -6., -30.9, 3.6, 2.8, BAKERY, 3.4, (-5, -28), &[(8, 2)], (-7, -28)), bed(10, 5.6, -30., APPLE_TREE, 1.18, 2, 15.),
     machine(12, 6., -38.4, 3.6, 2.8, PATISSERIE, 5., (7, -35), &[(8, 2), (6, 2), (7, 1)], (5, -35)), pen(11, -5.9, -37.9, 6., 4.8, HIVE, 3.4, (-4, -34)),
+    // Ostwiese und Weinhang
+    bed(13, 14., 5., STRAWB, 0.7, 6, 13.), pen(14, 14., -1.8, 6., 4.4, SHED, 3., (15, 1)),
+    bed(15, -14., 5., VINE, 0.96, 3, 21.), machine(16, -14., -1.9, 3.6, 2.8, PRESS, 4.6, (-13, 1), &[(15, 3)], (-15, 1)),
 ];
 /// So viel nimmt eine Maschine je Zutat an.
 pub const IN_CAP: u32 = 20;
@@ -36,9 +40,9 @@ pub const MILL: usize = 7;
 
 /// Was ein Bauplatz freischaltet.
 #[derive(Clone, Copy, PartialEq)]
-pub enum Gives { Site(usize), Helper, Cashier, Stand(u8), Zone(u8), Truck }
+pub enum Gives { Site(usize), Helper, Cashier, Stand(u8), Zone(u8), Truck, Side(usize) }
 pub struct Unlock { pub price: u32, pub x: f32, pub z: f32, pub w: f32, pub d: f32, pub gives: Gives, pub needs: &'static [usize] }
-pub const UNLOCKS: [Unlock; 25] = [
+pub const UNLOCKS: [Unlock; 31] = [
     Unlock { price: 0, x: -5.6, z: 5., w: 5.2, d: 3.8, gives: Gives::Site(0), needs: &[] },
     Unlock { price: 40, x: 5.6, z: 5., w: 5.2, d: 3.8, gives: Gives::Site(1), needs: &[] },
     Unlock { price: 110, x: -8., z: 9.6, w: 2.2, d: 2.2, gives: Gives::Helper, needs: &[1] },
@@ -64,9 +68,21 @@ pub const UNLOCKS: [Unlock; 25] = [
     Unlock { price: 14000000, x: 0., z: -32.4, w: 3.6, d: 1.9, gives: Gives::Zone(5), needs: &[19, 20] },
     Unlock { price: 80000000, x: 6., z: -37.9, w: 5., d: 4., gives: Gives::Site(12), needs: &[22] },
     Unlock { price: 35000000, x: -5.9, z: -37.9, w: 6., d: 4.8, gives: Gives::Site(13), needs: &[22] },
+    Unlock { price: 9000, x: 1.5, z: LANE, w: 2.8, d: 1.9, gives: Gives::Side(0), needs: &[11] },
+    Unlock { price: 26000, x: 14., z: 5., w: 5.2, d: 3.8, gives: Gives::Site(14), needs: &[25] },
+    Unlock { price: 70000, x: 14., z: -1.8, w: 6., d: 4.4, gives: Gives::Site(15), needs: &[26] },
+    Unlock { price: 120000000, x: -1.5, z: LANE, w: 2.8, d: 1.9, gives: Gives::Side(1), needs: &[22] },
+    Unlock { price: 250000000, x: -14., z: 5., w: 5.2, d: 3.8, gives: Gives::Site(16), needs: &[28] },
+    Unlock { price: 600000000, x: -14., z: -1.9, w: 5., d: 4., gives: Gives::Site(17), needs: &[29] },
 ];
 /// Nördliche Grenze des Hofs je Zone.
 pub const NORTH: [f32; 6] = [-4.6, -11.4, -20., -26.4, -33.8, -41.6];
+/// Querweg zu den Seitenwiesen und deren Ränder: x von innen nach aussen, z von hinten nach vorn.
+pub const LANE: f32 = 2.3; pub const SIDE_X: (f32, f32) = (9.7, 21.7); pub const SIDE_Z: (f32, f32) = (-4.8, 8.2);
+/// Vorzeichen je Seite: Osten, Westen.
+pub const SIDE: [f32; 2] = [1., -1.];
+/// Mitte von Teich und Eiche, Abstand für die Spielfigur.
+pub const DECO: [(f32, f32, f32); 2] = [(19., 1.8, 1.9), (-19., 1.2, 0.75)];
 pub const STAND_W: [f32; 4] = [5., 6.6, 8.4, 10.];
 pub const STAND_MESH: [usize; 4] = [STAND_S, STAND_M, STAND_L, STAND_XL];
 pub const SPOTS: [&[f32]; 4] = [&[0.], &[-1.6, 1.6], &[-3., -1., 1., 3.], &[-4., -2., 0., 2., 4.]];
@@ -74,7 +90,9 @@ pub const COUNTER_Z: f32 = 10.1;
 
 pub const GEAR_COST: [[u32; 5]; 3] = [[30, 140, 600, 2600, 12000], [45, 220, 900, 4000, 18000], [40, 190, 800, 3500, 15000]];
 pub const TOOL_COST: [u32; 3] = [15, 150, 90]; // Fliessband je Feld, Lagerkiste, Regner
-pub const HELPER_COST: [u32; 14] = [90, 300, 900, 2500, 6000, 14000, 32000, 75000, 170000, 400000, 900000, 2000000, 5000000, 12000000];
+/// Vogelscheuche: so weit wirkt sie, so viele Krähen erschreckt sie, bevor sie schief hängt.
+pub const SCARE: u8 = 3; pub const SCARE_R: f32 = 4.5; pub const SCARE_N: u8 = 3; pub const SCARE_MAX: usize = 10;
+pub const HELPER_COST: [u32; 18] = [90, 300, 900, 2500, 6000, 14000, 32000, 75000, 170000, 400000, 900000, 2000000, 5000000, 12000000, 40000000, 120000000, 300000000, 700000000];
 pub const TRAIN_COST: [u32; 4] = [150, 900, 6000, 45000];
 
 /* ---- Endlos: Sorten veredeln, Lieferwagen, Ruf ---- */
