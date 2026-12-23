@@ -59,7 +59,7 @@ const SPECIAL = {
   cow: [[['COW_HEAD', at(0, 0, 0)]], { yaw: .45, pitch: .2 }], mill: [[['MILL', at(0, 0, 0)], ['SAILS', at(0, 3.38, 1.3, .92)]], { yaw: .35, pitch: .2 }],
   belt: [[['BELT', at(0, 0, 0)], ['CHEVRON', at(0, .385, -.2)], ['CHEVRON', at(0, .385, .25)]], { yaw: .9, pitch: .65 }], sprinkler: [[['SPRINKLER', at(0, 0, 0)], ['SPR_HEAD', at(0, .75, 0)]], {}],
   tree: [[['APPLE_TREE', at(0, 0, 0)], ['APPLES', at(0, 0, 0)]], { yaw: .4, pitch: .45 }],
-  gold: [[['TULIP', at(0, 0, 0, 1.3), lin(0xffc531)]], { yaw: .2, pitch: .3 }], CROW: [[['CROW', at(0, 0, 0)]], { yaw: .6, pitch: .2 }], ARCH: [[['ARCH', at(0, 0, 0)]], { yaw: .4, pitch: .25 }],
+  gold: [[['TULIP', at(0, 0, 0, 1.3), lin(0xffc531)]], { yaw: .2, pitch: .3 }], CROW: [[['CROW', at(0, 0, 0)]], { yaw: .6, pitch: .2 }],
   flowers: [[['SUNFLOWER', at(0, 0, 0)], ['TULIP', at(-.36, 0, .22, 1.15), lin(0xf4456c)], ['TULIP', at(.36, 0, .24, 1.05), lin(0xffffff)]], { yaw: .2, pitch: .3 }],
   COIN: [[['COIN', at(0, 0, 0)]], { yaw: .32, pitch: .22, fill: .98 }], K_SICKLE: [[['K_SICKLE', at(0, 0, 0)]], { yaw: -.3, pitch: .18, fill: .94 }], K_HAMMER: [[['K_HAMMER', at(0, 0, 0)]], { yaw: .4, pitch: .2 }], K_FIELD: [[['K_FIELD', at(0, 0, 0)]], { yaw: .5, pitch: .5 }], I_SUN: [[['I_SUN', at(0, 0, 0)]], { yaw: .3, pitch: .95 }],
 };
@@ -98,7 +98,7 @@ function showLabels() {
   const n = W.label_count(), l = f32(W.labels(), n * 8);
   for (let i = 0; i < n; i++) {
     const o = i * 8, kind = l[o], key = kind + '-' + l[o + 5]; let e = pool.get(key);
-    if (!e) { const el = document.createElement('div'); if (kind === 6) { el.className = 'edge'; el.append(document.createElement('i')); const im = new Image(); im.src = src(['CROW', 'hen', 'K_FLAG', 'gold'][l[o + 3]]); im.alt = ''; el.append(im); } else if (kind === 1 || kind === 4) { el.className = kind === 4 ? 'bubble order' : 'bubble'; const im = new Image(); im.src = src(ITEMS[l[o + 3]]); im.alt = ''; el.append(im, document.createElement('span')); } else if (kind === 5) { el.className = 'bubble pay'; const im = new Image(); im.src = src('COIN'); im.alt = ''; el.append(im, document.createElement('span')); el.lastChild.textContent = num(l[o + 3]); } else if (kind === 7) { el.className = 'offer'; const im = new Image(), q = PLOTS[l[o + 3]]; im.src = src(q[1]); im.alt = ''; el.append(im, document.createElement('span')); el.lastChild.textContent = 'Stand ausbauen'; el.onclick = () => { wake(); sheet('gear'); }; } else if (kind === 2) { el.className = 'float'; el.textContent = '+' + num(l[o + 3]); } else { el.className = 'full'; el.textContent = 'Band endet hier'; } $('over').append(el); pool.set(key, e = { el, v: null, w: null }); }
+    if (!e) { const el = document.createElement('div'); if (kind === 6) { el.className = 'edge'; el.append(document.createElement('i')); const im = new Image(); im.src = src(['CROW', 'hen', 'gold'][l[o + 3]]); im.alt = ''; el.append(im); } else if (kind === 1 || kind === 4) { el.className = kind === 4 ? 'bubble order' : 'bubble'; const im = new Image(); im.src = src(ITEMS[l[o + 3]]); im.alt = ''; el.append(im, document.createElement('span')); } else if (kind === 5) { el.className = 'bubble pay'; const im = new Image(); im.src = src('COIN'); im.alt = ''; el.append(im, document.createElement('span')); el.lastChild.textContent = num(l[o + 3]); } else if (kind === 7) { el.className = 'offer'; const im = new Image(), q = PLOTS[l[o + 3]]; im.src = src(q[1]); im.alt = ''; el.append(im, document.createElement('span')); el.lastChild.textContent = 'Stand ausbauen'; el.onclick = () => { wake(); sheet('gear'); }; } else if (kind === 2) { el.className = 'float'; el.textContent = '+' + num(l[o + 3]); } else { el.className = 'full'; el.textContent = 'Band endet hier'; } $('over').append(el); pool.set(key, e = { el, v: null, w: null }); }
     e.stamp = stampNo; if (kind === 4) { const s = l[o + 4]; if (e.v !== s) e.el.lastElementChild.textContent = e.v = s; } if (kind === 1) { if (e.v !== l[o + 4]) e.el.lastElementChild.textContent = e.v = l[o + 4]; if (e.w !== l[o + 6]) e.el.classList.toggle('none', !(e.w = l[o + 6])); } else if (kind === 2) e.el.style.opacity = l[o + 6];
     if (kind === 6) { e.el.style.transform = `translate3d(${l[o + 1].toFixed(1)}px,${l[o + 2].toFixed(1)}px,0) translate(-50%,-50%)`; e.el.firstChild.style.transform = `rotate(${l[o + 4].toFixed(2)}rad)`; continue; }
     e.el.style.transform = `translate3d(${l[o + 1].toFixed(1)}px,${l[o + 2].toFixed(1)}px,0) translate(-50%,-100%) scale(${k})`;
@@ -220,31 +220,29 @@ addEventListener('keydown', e => { if (e.key === 'Escape') { if (building) setBu
 for (const n of ['contextmenu', 'gesturestart', 'dblclick']) document.addEventListener(n, e => e.preventDefault());
 
 /* ---- Herausforderungen: Ziele, Schwung, Runde, Aufträge, Vorteile ---- */
-for (const k of ['K_STAR', 'K_SWIRL', 'K_CLOCK', 'K_SCARE', 'K_FLAG', 'K_CLOVER']) SPECIAL[k] = [[[k, at(0, 0, 0)]], { yaw: .28, pitch: .2, fill: .94 }];
-const GOALS = [i => [ITEMS[i], NAMES[i] + ' ernten'], () => ['gold', 'Gold finden'], () => ['CROW', 'Krähen verjagen'], () => ['VAN', 'Aufträge'], () => ['K_CLOCK', 'Eilaufträge'], () => ['K_SWIRL', 'Voller Schwung'], () => ['K_FLAG', 'Hofrunde ★★'], () => ['hen', 'Huhn einfangen'], () => ['K_BASKET', 'Selbst verkaufen']];
-const PERKS = [['Grosser Korb', 'K_BASKET', 'Drei Plätze mehr im Korb'], ['Langer Atem', 'K_SWIRL', 'Schwung hält eine halbe Sekunde länger'], ['Erntelohn', 'COIN', 'Schwung zahlt ein Viertel mehr'], ['Glücksklee', 'K_CLOVER', 'Goldpflanzen wachsen häufiger'], ['Goldhändler', 'gold', 'Gold bringt 30 % mehr'], ['Gute Uhr', 'K_CLOCK', '15 % mehr Eilzeit'], ['Grosskunden', 'VAN', 'Aufträge zahlen 20 % mehr'], ['Flinke Helfer', 'helper', 'Helfer laufen 6 % schneller'], ['Stammkundschaft', 'REGISTER', 'Alle Preise steigen um 10 %'], ['Krähenschreck', 'K_SCARE', 'Krähen fliehen früher vor dir und verlieren mehr Geld'], ['Rundenprofi', 'K_FLAG', 'Hofrunden zahlen ein Viertel mehr'], ['Guter Boden', 'K_FIELD', 'Alles wächst 6 % schneller']];
-let fun = null; const sec = t => t.toFixed(1).replace('.', ',') + ' s', stars = (n, of = 3) => `<span class="stars">${'★'.repeat(n)}<i>${'★'.repeat(of - n)}</i></span>`, put = (el, h) => { if (el._h !== h) el.innerHTML = el._h = h; };
+for (const k of ['K_STAR', 'K_SWIRL', 'K_CLOCK', 'K_SCARE', 'K_CLOVER']) SPECIAL[k] = [[[k, at(0, 0, 0)]], { yaw: .28, pitch: .2, fill: .94 }];
+const GOALS = [i => [ITEMS[i], NAMES[i] + ' ernten'], () => ['gold', 'Gold finden'], () => ['CROW', 'Krähen verjagen'], () => ['VAN', 'Aufträge'], () => ['K_CLOCK', 'Eilaufträge'], () => ['K_SWIRL', 'Voller Schwung'], null, () => ['hen', 'Huhn einfangen'], () => ['K_BASKET', 'Selbst verkaufen']];
+const PERKS = [['Grosser Korb', 'K_BASKET', 'Drei Plätze mehr im Korb'], ['Langer Atem', 'K_SWIRL', 'Schwung hält eine halbe Sekunde länger'], ['Erntelohn', 'COIN', 'Schwung zahlt ein Viertel mehr'], ['Glücksklee', 'K_CLOVER', 'Goldpflanzen wachsen häufiger'], ['Goldhändler', 'gold', 'Gold bringt 30 % mehr'], ['Gute Uhr', 'K_CLOCK', '15 % mehr Eilzeit'], ['Grosskunden', 'VAN', 'Aufträge zahlen 20 % mehr'], ['Flinke Helfer', 'helper', 'Helfer laufen 6 % schneller'], ['Stammkundschaft', 'REGISTER', 'Alle Preise steigen um 10 %'], ['Krähenschreck', 'K_SCARE', 'Krähen fliehen früher vor dir und verlieren mehr Geld'], [''], ['Guter Boden', 'K_FIELD', 'Alles wächst 6 % schneller']];
+let fun = null; const put = (el, h) => { if (el._h !== h) el.innerHTML = el._h = h; };
 $('swing').firstElementChild.src = src('K_SWIRL');
 const jobRow = (l, step) => { let h = ''; for (let i = 0; i < l.length; i += step) { const left = step === 3 ? l[i + 1] - l[i + 2] : l[i + 1]; h += `<span class="${left ? '' : 'ok'}"><img src="${src(ITEMS[l[i]])}" alt="${NAMES[l[i]]}">${left || '✓'}</span>`; } return h; };
 function showFun() {
-  const f = fun = f32(W.fun(), 93), idle = building || !!openSheet;
+  const f = fun = f32(W.fun(), 88), idle = building || !!openSheet;
   // Ziele und Sterne
   let h = f[6] ? `<button class="rank new" id="bPerk"><img src="${src('K_STAR')}" alt="">Vorteil wählen</button>` : `<div class="rank"><img src="${src('K_STAR')}" alt="Sterne"><b>${f[3]}/${f[4]}</b><i class="bar"><i style="width:${f[3] / f[4] * 100}%"></i></i></div>`;
   for (let i = 0; i < 3; i++) { const o = 22 + i * 5; if (f[o] < 0) continue; const [k, t] = GOALS[f[o]](f[o + 1]); h += `<div class="goal"><img src="${src(k)}" alt=""><div>${t}<i class="bar"><i style="width:${f[o + 2] / f[o + 3] * 100}%"></i></i></div><b>${num(f[o + 2])}/${num(f[o + 3])}</b></div>`; }
   $('goals').hidden = idle || f[22] < 0; put($('goals'), h);
   // Schwung
   const s = $('swing'); s.hidden = idle || f[0] + f[2] === 0; s.className = 's' + f[0]; for (let i = 0; i < 4; i++) s.children[1].children[i].style.setProperty('--f', i < f[0] ? 1 : i === f[0] ? f[2].toFixed(2) : 0); s.style.setProperty('--h', f[1].toFixed(2)); s.lastElementChild.textContent = f[0] ? '+' + Math.round(f[0] * 35 * (1 + .25 * f[12])) + ' %' : '';
-  // Hofrunde
-  const q = f[40] / f[41]; $('run').hidden = f[37] !== 2 || idle; if (f[37] === 2) put($('run'), `<img src="${src('K_FLAG')}" alt=""><b>${f[38]}/${f[39]}</b><span>${sec(Math.max(0, f[41] * (q <= 1 ? 1 : q <= 1.3 ? 1.3 : 1.8) - f[40]))}</span>${stars(q <= 1 ? 3 : q <= 1.3 ? 2 : 1)}`);
   // Aufträge
-  h = ''; if (f[42]) { const q = f[43] / (f[44] || 1); h = `<div class="job on${f[43] > 0 ? '' : ' late'}"><div class="want">${jobRow(f.subarray(47, 47 + f[46] * 3), 3)}</div><div class="pay"><img src="${src('COIN')}" alt="">${num(W.order_reward() * (f[43] > 0 ? 2 : 1))}</div><button class="act quiet" data-back="1" aria-label="Auftrag zurückgeben">✕</button><i class="bar"><i style="width:${(q * 100).toFixed(0)}%"></i></i></div>`; }
-  else for (let k = 0; k < f[59]; k++) { const o = 60 + k * 11; h += `<button class="job" data-job="${k}"><div class="want">${jobRow(f.subarray(o + 3, o + 3 + f[o + 2] * 2), 2)}</div><div class="pay"><img src="${src('COIN')}" alt="">${num(W.offer_pay(k))}</div><small><img src="${src('K_CLOCK')}" alt="">${f[o + 1]} s: doppelt</small></button>`; }
+  h = ''; if (f[37]) { const q = f[38] / (f[39] || 1); h = `<div class="job on${f[38] > 0 ? '' : ' late'}"><div class="want">${jobRow(f.subarray(42, 42 + f[41] * 3), 3)}</div><div class="pay"><img src="${src('COIN')}" alt="">${num(W.order_reward() * (f[38] > 0 ? 2 : 1))}</div><button class="act quiet" data-back="1" aria-label="Auftrag zurückgeben">✕</button><i class="bar"><i style="width:${(q * 100).toFixed(0)}%"></i></i></div>`; }
+  else for (let k = 0; k < f[54]; k++) { const o = 55 + k * 11; h += `<button class="job" data-job="${k}"><div class="want">${jobRow(f.subarray(o + 3, o + 3 + f[o + 2] * 2), 2)}</div><div class="pay"><img src="${src('COIN')}" alt="">${num(W.offer_pay(k))}</div><small><img src="${src('K_CLOCK')}" alt="">${f[o + 1]} s: doppelt</small></button>`; }
   $('jobs').hidden = idle || !h; put($('jobs'), h);
 }
 $('goals').onclick = e => { if (e.target.closest('#bPerk')) sheet('perks'); };
 $('jobs').onclick = e => { const k = e.target.closest('[data-job]'), b = e.target.closest('[data-back]'); wake(); if (k) act(() => W.accept(+k.dataset.job)); if (b) act(() => W.give_up()); };
 function perks() {
-  const f = f32(W.fun(), 93); if (!f[6]) return sheet(null);
+  const f = f32(W.fun(), 88); if (!f[6]) return sheet(null);
   $('perkCards').innerHTML = [0, 1, 2].map(k => { const [n, i, t] = PERKS[f[7 + k]], l = f[10 + f[7 + k]]; return `<button class="card" data-k="${k}"><img src="${src(i)}" alt=""><b>${n}</b><small>${t}</small><em>${l ? `Stufe ${l + 1}` : 'Neu'}</em></button>`; }).join('');
   const own = PERKS.map(([n], i) => f[10 + i] ? `${n} ${f[10 + i]}` : '').filter(Boolean); $('perkOwn').textContent = own.length ? 'Du hast: ' + own.join(', ') : 'Vorteile gelten für immer und lassen sich stapeln.';
 }
@@ -253,11 +251,10 @@ $('perkCards').onclick = e => { const b = e.target.closest('[data-k]'); if (b) {
 const NEWS = {
   1: (n, old) => ['CROW', old ? `${n} Krähen im Beet!` : 'Krähen fressen dein Beet! Lauf hin und verjag sie.'], 2: n => ['CROW', `Alle ${n} Krähen verjagt!`], 3: n => ['CROW', `${n} Krähen haben sich satt gefressen.`],
   4: old => ['hen', old ? 'Ein Huhn ist ausgebüxt!' : 'Ein Huhn ist ausgebüxt! Fang es ein, es hat Goldeier dabei.'], 5: () => ['hen', 'Gefangen! Zwei Goldeier für dich.'],
-  6: old => ['K_FLAG', old ? 'Eine Hofrunde steht bereit.' : 'Hofrunde: Lauf durch den Blumenbogen, dann schnell durch alle weiteren.'], 7: (n, q) => ['K_FLAG', `Hofrunde geschafft ${stars(n)}`], 8: () => ['K_FLAG', 'Zu langsam. Die nächste Runde kommt bald.'],
   9: n => ['K_STAR', `Ziel erreicht: ${n} ${n === 1 ? 'Stern' : 'Sterne'}`], 10: n => ['VAN', `Auftrag erledigt, ${n} Ruf`], 11: n => ['K_CLOCK', `In der Eilzeit! Doppelter Lohn, ${n} Ruf`], 12: () => ['K_STAR', 'Neuer Rang! Oben links wartet ein Vorteil.'], 13: () => ['CROW', 'Eine Krähe hat dein Gold gefressen!'],
   14: old => ['SCARECROW', old ? 'Eine Vogelscheuche ruht sich aus.' : 'Eine Vogelscheuche ist müde. Bald steht sie wieder. Läufst du vorbei, steht sie sofort.'], 15: () => ['SCARECROW', 'Die Vogelscheuchen haben alle Krähen vertrieben!'],
 };
-const BAD = [3, 8, 13];
+const BAD = [3, 13];
 function showNews() {
   for (let p; (p = W.news());) { const [k, a, b] = f32(p, 3), [i, t] = NEWS[k](a, b), el = document.createElement('div'); el.className = 'toast' + (BAD.includes(k) ? ' bad' : ''); el.innerHTML = `<img src="${src(i)}" alt=""><span>${t}</span>`; const box = $('toasts'); while (box.children.length > 1) box.firstChild.remove(); box.append(el); setTimeout(() => el.remove(), t.length > 40 ? 5200 : 2600); }
 }

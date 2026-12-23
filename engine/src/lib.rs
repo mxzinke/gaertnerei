@@ -73,11 +73,10 @@ api! {
     fn buy_stand() -> u32 { app().g.buy_stand() as u32 }
     /// Nächste Meldung [Nummer, a, b] oder 0.
     fn news() -> *const f32 { let a = app(); if a.g.fun.news.is_empty() { return std::ptr::null() } a.news = a.g.fun.news.remove(0); a.news.as_ptr() }
-    /// Zustand der Herausforderungen: [Schwungstufe, Restzeit 0..1, Weg zur nächsten Stufe 0..1, Sterne, nötig, Rang, offene Wahl, 3 Vorteile, 12 Vorteilsstufen (10..22), 3 Ziele je [Art, Ware, Stand, Ziel, Sterne] (22..37), Runde [Zustand 0/1/2, Bogen, Bögen, Zeit, Sollzeit] (37..42), Auftrag [aktiv, Rest, Eilzeit, Ruf, Sorten, 4x(Ware, gewünscht, geladen)] (42..59), Angebote (59), je [Ruf, Eilzeit, Sorten, 4x(Ware, Menge)] (60..93)]
+    /// Zustand der Herausforderungen: [Schwungstufe, Restzeit 0..1, Weg zur nächsten Stufe 0..1, Sterne, nötig, Rang, offene Wahl, 3 Vorteile, 12 Vorteilsstufen (10..22), 3 Ziele je [Art, Ware, Stand, Ziel, Sterne] (22..37), Auftrag [aktiv, Rest, Eilzeit, Ruf, Sorten, 4x(Ware, gewünscht, geladen)] (37..54), Angebote (54), je [Ruf, Eilzeit, Sorten, 4x(Ware, Menge)] (55..88)]
     fn fun() -> *const f32 {
         let a = app(); let g = &a.g; let f = &g.fun; let s = f.stage as usize; let mut h = vec![s as f32, (f.hold / g.hold_max()).clamp(0., 1.), ((f.swing - SWING[s]) / (SWING[s + 1] - SWING[s])).clamp(0., 1.), f.stars as f32, g.rank_need() as f32, f.rank as f32, f.picks as f32]; h.extend(f.pick.map(|x| x as f32)); h.extend(f.perks.map(|x| x as f32));
         for i in 0..3 { let q = f.goals.get(i); h.extend(q.map_or([-1.; 5], |q| [q.kind as f32, q.item as f32, q.have as f32, q.need as f32, q.stars as f32])) }
-        h.extend(f.run.as_ref().map_or([0.; 5], |r| [if r.i == 0 { 1. } else { 2. }, r.i as f32, r.arch.len() as f32, r.t, r.par]));
         let o = g.order.as_ref().filter(|o| o.phase == 1 && !o.want.is_empty() && g.truck_mode == T_SELF); h.extend(o.map_or([0.; 5], |o| [1., o.left, o.time, o.fame as f32, o.want.len() as f32])); for i in 0..4 { h.extend(o.and_then(|o| o.want.get(i)).map_or([-1.; 3], |w| [w.0 as f32, w.1 as f32, w.2 as f32])) }
         h.push(f.offers.len() as f32); for k in 0..3 { let o = f.offers.get(k); h.extend(o.map_or([0.; 3], |o| [o.fame as f32, o.time, o.want.len() as f32])); for i in 0..4 { h.extend(o.and_then(|o| o.want.get(i)).map_or([-1.; 2], |w| [w.0 as f32, w.1 as f32])) } } a.fun = h; a.fun.as_ptr()
     }
@@ -116,8 +115,8 @@ api! {
     fn cheat(money: f64, unlocks: u32) { let g = &mut app().g; g.money += money; for i in 0..UNLOCKS.len() { if i < unlocks as usize && !g.open[i] { g.unlock(i, true); if let Gives::Helper = UNLOCKS[i].gives { g.hire(0) } } } g.fill_queue() }
     /// Nur für Tests: Sterne schenken.
     fn gift(n: u32) { app().g.star(n) }
-    /// Nur für Tests: Ort der ersten Krähe (0), des Huhns (1), des nächsten Bogens (2), der nächsten Goldpflanze (3), sonst 99.
-    fn spot(k: u32) -> *const f32 { let a = app(); let g = &a.g; let q = match k { 0 => g.fun.crows.iter().find(|c| c.phase == 1).map(|c| (c.x, c.z)), 1 => g.fun.hen.as_ref().map(|h| (h.a.x, h.a.z)), 2 => g.fun.run.as_ref().map(|r| (r.arch[r.i].0, r.arch[r.i].1)), _ => g.sites.iter().flat_map(|s| s.plants.iter()).find(|p| p.gold).map(|p| (p.x, p.z)) }.unwrap_or((99., 99.)); a.news = [q.0, q.1, 0.]; a.news.as_ptr() }
+    /// Nur für Tests: Ort der ersten Krähe (0), des Huhns (1), der nächsten Goldpflanze (3), sonst 99.
+    fn spot(k: u32) -> *const f32 { let a = app(); let g = &a.g; let q = match k { 0 => g.fun.crows.iter().find(|c| c.phase == 1).map(|c| (c.x, c.z)), 1 => g.fun.hen.as_ref().map(|h| (h.a.x, h.a.z)), _ => g.sites.iter().flat_map(|s| s.plants.iter()).find(|p| p.gold).map(|p| (p.x, p.z)) }.unwrap_or((99., 99.)); a.news = [q.0, q.1, 0.]; a.news.as_ptr() }
     fn place(x: f32, z: f32) { let a = app(); a.g.player.x = x; a.g.player.z = z; a.v.snap = true }
 }
 fn state(a: &App) -> u32 {

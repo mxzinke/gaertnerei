@@ -9,12 +9,17 @@ fn run(g: &mut Game, sec: u32, mut f: impl FnMut(&mut Game)) { for _ in 0..60 * 
 fn milk_only(g: &mut Game) { for c in &mut g.cust { if !c.gone && c.a.carry.is_empty() { c.item = 7 } } }
 fn sold_milk(g: &mut Game, sec: u32, only: bool) -> u32 { let (mut n, mut last) = (0, g.stock[7]); run(g, sec, |g| { if only { milk_only(g) } n += last.saturating_sub(g.stock[7]); last = g.stock[7] }); n }
 
+/// Milch, Weizen, Tulpen und Eier auf einem Band, Tulpen schon voll.
+fn mixed(seed: u32) -> Game { let mut m = vec![(-3, -12)]; m.extend(down(-2, -12, 9)); let mut g = farm(); g.rng = engine::math::Rng(seed * 77 + 1); for b in [m, vec![(-3, -4)], vec![(-3, 1)], vec![(-3, 4)]] { g.add_belt(b, true) } g.stock[0] = g.stock_cap(); g }
+
 #[test]
 fn volle_sorten_halten_die_milch_nicht_auf() {
-    for only in [true, false] {
-        let mut m = vec![(-3, -12)]; m.extend(down(-2, -12, 9)); let mut g = farm(); for b in [m, vec![(-3, -4)], vec![(-3, 1)], vec![(-3, 4)]] { g.add_belt(b, true) }
-        assert_eq!(g.belts[0].sink, Sink::Counter); assert!((1..4).all(|k| matches!(g.belts[k].sink, Sink::Belt(0, _)))); g.stock[0] = g.stock_cap(); let n = sold_milk(&mut g, 300, only); assert!(n > if only { 55 } else { 20 }, "Milch verkauft {n}");
-    }
+    let mut g = mixed(1); assert_eq!(g.belts[0].sink, Sink::Counter); assert!((1..4).all(|k| matches!(g.belts[k].sink, Sink::Belt(0, _)))); let n = sold_milk(&mut g, 300, true); assert!(n > 55, "Milch verkauft {n}");
+}
+#[test]
+fn verkauf_steht_nie_lange_still() {
+    // Niemand erntet Sonnenblumen, Tomaten und Lavendel. Trotzdem bleiben Plätze für Kunden, die etwas bekommen.
+    for seed in 1..25 { let mut g = mixed(seed); let (mut last, mut idle, mut worst) = (0, 0, 0); run(&mut g, 300, |g| { let s: u32 = g.stock.iter().sum(); if s < last { idle = 0 } else { idle += 1; worst = worst.max(idle) } last = s }); assert!(worst < 60 * 40, "Lauf {seed}: {} s ohne Verkauf", worst / 60) }
 }
 #[test]
 fn milch_kommt_auf_ein_volles_sammelband() {

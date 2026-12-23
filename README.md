@@ -37,7 +37,7 @@ Die Engine schreibt pro Bild alle Instanzen in den WASM-Speicher. Der Renderer l
 - Geld sammelt man selbst ein, bis es einen Kassier gibt.
 - Jeder Helfer bekommt ein Beet, einen Stall oder die Mühle zugewiesen und kann geschult werden.
 - Mühle: 2 Weizen werden 1 Mehl. Bäckerei: 2 Mehl werden 1 Brot. Konditorei: 2 Mehl, 2 Eier und 1 Milch werden 1 Torte. Zutaten kommen auf die Paletten vor dem Haus, von Hand, per Band oder durch Helfer.
-- Helfer sichern nur die Grundversorgung: Sie beliefern Maschinen und Stand, je nachdem, wo etwas fehlt. Aufträge, Gold, Krähen, Huhn und Hofrunden sind allein Sache der Spielfigur (`engine/src/fun.rs`).
+- Helfer sichern nur die Grundversorgung: Sie beliefern Maschinen und Stand, je nachdem, wo etwas fehlt. Aufträge, Gold, Krähen, Huhn sind allein Sache der Spielfigur (`engine/src/fun.rs`).
 - Am Lieferwagen wählt man einen von bis zu drei Aufträgen. In der Eilzeit zahlt er doppelt, danach normal, eine Strafe gibt es nicht. Aufträge steigern den Ruf: 2 % mehr auf alles je Punkt, ab 50 noch 1 %.
 - Der Lieferwagen lässt sich unter „Helfer“ umstellen: selbst beladen, Fahrer oder abbestellt. Der Fahrer holt Ware vom Stand und verkauft sie für 15 % mehr, ohne Eilzeit.
 - Der Stand wächst in vier Grössen, danach zu Hofladen, Markthalle und Feinkosthaus (`SHOP_MESH`). Der Laden lässt sich unter „Ausrüstung“ ohne Ende einrichten, 5 % auf alles je Stufe.
@@ -49,7 +49,6 @@ Die Engine schreibt pro Bild alle Instanzen in den WASM-Speicher. Der Renderer l
 - Krähen fressen reife Beete leer, bis man sie verjagt oder sie nach 14 Sekunden satt sind. Ab und zu büxt ein Huhn aus.
 - Vogelscheuchen gibt es im Baumodus, sobald das erste zusätzliche Land gekauft ist. Jede erschreckt im Umkreis von 4,5 m acht Krähen, hängt dann 45 Sekunden schief und steht von selbst wieder auf, sofort, wenn die Spielfigur vorbeiläuft. Freche Krähen (mehr mit jedem Rang) ignorieren sie. Geld bringt nur, wer selbst verjagt. Jede weitere kostet das Dreifache, höchstens zehn.
 - Der Hof wächst nach hinten und zur Seite: rechts eine Wiese mit Erdbeeren, Schafen und Teich, links ein Weinhang mit Trauben und Kelterei (3 Trauben werden 1 Saft). Beide erreicht man über den Querweg bei `LANE`.
-- Hofrunden: Blumenbögen der Reihe nach durchlaufen, ein bis drei Sterne je nach Zeit. Die Strecken entstehen zufällig auf begehbaren Wegen.
 - Drei Ziele laufen immer, sie bringen Sterne. Genug Sterne ergeben einen Rang und die Wahl aus drei dauerhaften Vorteilen.
 - Belohnungen richten sich nach dem, was der Stand gerade von selbst einbringt (`Game::sec`), damit Mitspielen in jeder Phase lohnt. `VERGLEICH=1` beim Testspieler misst Mitspielen gegen Zuschauen.
 - Jede Sorte lässt sich ohne Ende veredeln: 15 % mehr je Stufe, jede 25. Stufe verdoppelt. Preise und Kosten stehen unten in `world.rs`.

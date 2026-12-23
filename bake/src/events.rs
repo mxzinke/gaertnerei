@@ -1,4 +1,4 @@
-//! Krähen, Hofrunde, Sterne und Bilder für Vorteile.
+//! Krähen, Sterne und Bilder für Vorteile.
 use crate::{geo::*, group, md, Model};
 const SUN: Col = hex(0xffc531);
 const CREAM: Col = hex(0xfff6e4);
@@ -160,68 +160,6 @@ fn star() -> Mesh {
     .at(0., -0.045, 0.)
 }
 
-fn arch() -> Mesh {
-    let mut side = group![
-        prism(&[(-0.08, 0.), (0.08, 0.), (0.08, 1.52), (-0.08, 1.52)], 0.16, CREAM),
-        lathe(&[(0.16, 0.), (0.16, 0.16), (0.125, 0.21), (0., 0.21)], 8, TEAL),
-        lathe(&[(0.14, 0.), (0.14, 0.065), (0., 0.065)], 8, SUN).at(0., 1.4, 0.)
-    ];
-    let vine: Vec<_> = (0..=14)
-        .map(|i| {
-            let t = i as f32;
-            v(0.107 * (t * 0.9).cos(), 0.19 + t * 0.095, 0.107 * (t * 0.9).sin())
-        })
-        .collect();
-    side.add(tube(&vine, 0.033, 0.024, 4, 1, false, LEAF));
-    for (i, p) in vine.iter().step_by(3).enumerate() {
-        side.add(
-            leaf_k(0.186, 0.084, 0.56, 0.34, 2, hex(0x228245), hex(0x97d34f))
-                .rot(-0.42, 0., if i % 2 == 0 { 0.54 } else { -0.94 })
-                .at(p.0, p.1, p.2),
-        );
-    }
-    let mut m = side.at(1.03, 0., 0.).mirror();
-    let arc: Vec<_> = (0..=16)
-        .map(|i| {
-            let a = i as f32 * PI / 16.;
-            v(1.03 * a.cos(), 1.48 + 0.43 * a.sin(), 0.)
-        })
-        .collect();
-    m.add(tube(&arc, 0.105, 0.105, 6, 1, false, hex(0x328c4a)));
-    for (x, y, c) in [
-        (1.07, 0.52, CORAL),
-        (1., 1.06, hex(0xff85b0)),
-        (1.03, 1.55, SUN),
-        (0.72, 1.81, CORAL),
-    ] {
-        let mut flower = Mesh::default();
-        for i in 0..5 {
-            flower.add(
-                ell_n(0.062, 0.083, 0.052, 4, 2, c)
-                    .at(0., 0.076, 0.)
-                    .rot(0., 0., i as f32 * TAU / 5.),
-            );
-        }
-        flower.add(ell_n(0.056, 0.056, 0.048, 5, 2, if x == 1.03 { CORAL } else { SUN }).at(0., 0., 0.044));
-        let pair = flower.rot(-0.51, 0., 0.).at(x, y, 0.113).mirror();
-        m.add(pair.clone().scale(1., 1., -1.));
-        m.add(pair);
-    }
-    let points: Vec<_> = (0..10)
-        .map(|i| {
-            let a = HALF_PI + i as f32 * PI / 5.;
-            let r = if i % 2 == 0 { 0.59 } else { 0.3 };
-            (a.cos() * r, a.sin() * r)
-        })
-        .collect();
-    m.add(
-        relief(&points, &[(1., 0., GOLD), (0.78, 0.14, SUN)])
-            .scale(0.44, 0.44, 0.95)
-            .at(0., 1.94, 0.),
-    );
-    m
-}
-
 fn swirl() -> Mesh {
     let spiral: Vec<_> = (0..=32)
         .map(|i| {
@@ -359,32 +297,6 @@ fn scare() -> Mesh {
     ]
 }
 
-fn flag() -> Mesh {
-    let mut m = group![
-        lathe(&[(0., -0.55), (0.046, -0.55), (0.046, 0.51)], 9, WOOD),
-        ell_n(0.073, 0.073, 0.073, 9, 5, SUN).at(0., 0.527, 0.)
-    ];
-    for i in 0..5 {
-        for j in 0..3 {
-            let c = if (i + j) % 2 == 0 { INK } else { CREAM };
-            let mut tile = prism(&[(0., 0.), (0.18, 0.), (0.18, 0.19), (0., 0.19)], 0.04, c).at(
-                0.022 + 0.18 * i as f32,
-                -0.12 + 0.19 * j as f32,
-                0.,
-            );
-            for q in &mut tile.v {
-                let a = q.p.0 * 6.7;
-                q.p.1 += a.sin() * 0.052;
-                q.p.2 += a.sin() * 0.089;
-                q.n.0 -= a.cos() * 6.7 * (q.n.1 * 0.052 + q.n.2 * 0.089);
-                q.n = q.n.norm();
-            }
-            m.add(tile);
-        }
-    }
-    m.at(-0.43, 0., 0.).rot(0., 0., 0.14)
-}
-
 fn clover() -> Mesh {
     let mut m = tube(
         &[v(0., 0.04, -0.045), v(-0.026, -0.28, -0.05), v(-0.181, -0.54, -0.027)],
@@ -434,12 +346,10 @@ pub fn models() -> Vec<Model> {
     vec![
         md("CROW", 0.1, false, crow()),
         md("CROW_WING", 0., false, wing()),
-        md("ARCH", 0.2, true, arch()),
         icon("K_STAR", star()),
         icon("K_SWIRL", swirl()),
         icon("K_CLOCK", clock()),
         icon("K_SCARE", scare()),
-        icon("K_FLAG", flag()),
         icon("K_CLOVER", clover()),
     ]
 }

@@ -1,9 +1,9 @@
 use engine::{fun::*, game::*, world::*};
 
 /// Testspieler: sucht sich Wege wie ein Mensch und steuert nur die Laufrichtung. `aktiv` nimmt alle Herausforderungen an, sonst steht er nur herum und kauft.
-struct Bot { full: bool, buys: Vec<f32>, path: Vec<(f32, f32)>, think: u32, aktiv: bool, runs: [u32; 4], done: [u32; 2], crows: [u32; 2], hens: u32, goals: u32, slow: f32, wait: u32, pace: Vec<f32> }
+struct Bot { full: bool, buys: Vec<f32>, path: Vec<(f32, f32)>, think: u32, aktiv: bool, done: [u32; 2], crows: [u32; 2], hens: u32, goals: u32, slow: f32, wait: u32 }
 impl Bot {
-    fn new(aktiv: bool) -> Bot { Bot { full: false, buys: vec![0.], path: vec![], think: 0, aktiv, runs: [0; 4], done: [0; 2], crows: [0; 2], hens: 0, goals: 0, slow: 1., wait: 12, pace: vec![] } }
+    fn new(aktiv: bool) -> Bot { Bot { full: false, buys: vec![0.], path: vec![], think: 0, aktiv, done: [0; 2], crows: [0; 2], hens: 0, goals: 0, slow: 1., wait: 12 } }
     fn buy(&mut self, g: &mut Game) {
         let now = g.played as f32 / 60.; let mut n = 0;
         for k in 0..3 { let c = GEAR_COST[k].get(g.gear[k] as usize).copied().unwrap_or(0) as f64; if c > 0. && g.money > c * 2. { g.money -= c; g.gear[k] += 1; n += 1 } }
@@ -21,13 +21,12 @@ impl Bot {
         if g.stand >= SHOP && g.money > shop_cost(g.shop) * 2. { g.money -= shop_cost(g.shop); g.shop += 1; n += 1 }
         for _ in 0..n { self.buys.push(now) } while g.fun.picks > 0 { let k = g.rng.n(3); g.choose(k); }
         if let Some(s) = (0..SITES.len()).find(|&s| g.sites[s].open && !g.helpers.iter().any(|h| h.job as usize == s)) { let n: Vec<u8> = g.helpers.iter().map(|h| h.job).collect(); if let Some(h) = g.helpers.iter_mut().find(|h| n.iter().filter(|&&j| j == h.job).count() > 1) { h.job = s as u8; h.full = !h.a.carry.is_empty(); h.to = Drop::None; h.fetch = 255 } }
-        for m in g.fun.news.drain(..) { match m[0] as u8 { N_RUN_DONE => { self.runs[m[1] as usize] += 1; self.pace.push(m[2]) }, N_RUN_FAIL => self.runs[0] += 1, N_ORDER => self.done[0] += 1, N_EXPRESS => self.done[1] += 1, N_CROWS_DONE => self.crows[1] += 1, N_CROWS_GONE => self.crows[0] += 1, N_HEN_DONE => self.hens += 1, N_GOAL => self.goals += 1, _ => {} } }
+        for m in g.fun.news.drain(..) { match m[0] as u8 { N_ORDER => self.done[0] += 1, N_EXPRESS => self.done[1] += 1, N_CROWS_DONE => self.crows[1] += 1, N_CROWS_GONE => self.crows[0] += 1, N_HEN_DONE => self.hens += 1, N_GOAL => self.goals += 1, _ => {} } }
     }
     /// Ziel und Abstand, der genügt.
     fn aim(&mut self, g: &mut Game) -> Option<(f32, f32, f32)> {
         let (x, z) = (g.player.x, g.player.z); let near = |a: f32, b: f32| (a - x).hypot(b - z); let stand = g.stand_w() / 2.;
         if self.aktiv {
-            if let Some(r) = &g.fun.run { if r.i > 0 { let a = r.arch[r.i]; return Some((a.0, a.1, 0.3)) } }
             if let Some(c) = g.fun.crows.iter().filter(|c| c.phase == 1).min_by(|a, b| near(a.x, a.z).total_cmp(&near(b.x, b.z))) { return Some((c.x, c.z, 0.3)) }
             if let Some(s) = g.straw.iter().filter(|s| s.left == 0).min_by(|a, b| near(a.x, a.z).total_cmp(&near(b.x, b.z))) { return Some((s.x, s.z, 0.5)) }
             if let Some(h) = &g.fun.hen { return Some((h.a.x, h.a.z, 0.2)) }
@@ -43,7 +42,6 @@ impl Bot {
             let mut l: Vec<(f32, f32, f32)> = vec![]; for w in &open { if have(g, w.0) >= w.1 { continue } for s in 0..SITES.len() { if g.sites[s].open && SITES[s].item == w.0 { if SITES[s].kind == Kind::Bed { if let Some(p) = g.ripe(s, x, z) { let p = &g.sites[s].plants[p]; l.push((p.x, p.z, 0.4)) } } else { l.push((SITES[s].tray.0 as f32, SITES[s].tray.1 as f32 + 1., 0.5)) } } } }
             if let Some(q) = l.into_iter().min_by(|a, b| near(a.0, a.1).total_cmp(&near(b.0, b.1))) { return Some(q) }
         }
-        if let Some(r) = &g.fun.run { let a = r.arch[0]; if open.is_empty() { return Some((a.0, a.1, 0.3)) } }
         if let Some(p) = g.sites.iter().flat_map(|s| s.plants.iter()).filter(|p| p.gold).min_by(|a, b| near(a.x, a.z).total_cmp(&near(b.x, b.z))) { return Some((p.x, p.z, 0.4)) }
         if self.full { return Some((x.clamp(-stand, stand), 9.0, 0.5)) }
         let s = (0..SITES.len()).filter(|&i| g.sites[i].open && (SITES[i].kind == Kind::Bed && g.ripe(i, x, z).is_some() || g.sites[i].out > 1)).min_by_key(|&i| g.stock[SITES[i].item as usize] as i32 * 2 + near(SITES[i].x, SITES[i].z) as i32); let Some(s) = s else { self.full = !g.player.carry.is_empty(); return None };
@@ -72,8 +70,8 @@ fn bot_spielt_durch() {
         if t - last > 30. { break }
         // Lohnt sich Mitspielen? Ab und zu dieselbe Lage zehn Minuten lang nur zuschauen.
         if f % (60 * 60 * 20) == 60 * 60 * 15 && std::env::var("VERGLEICH").is_ok() { let s = g.save(); let run = |aktiv: bool| { let mut h = Game::load(&s, 5).unwrap(); let mut q = Bot::new(aktiv); let e = h.earned; for _ in 0..60 * 60 * 10 { q.step(&mut h); h.step(1. / 60.); h.events.clear() } h.earned - e }; let (x, y) = (run(true), run(false)); println!("        Minute {t:.0}: aktiv {x:.3e}, zuschauen {y:.3e}, Faktor {:.1}", x / y) }
-        if f % (60 * 60 * 10) == 60 * 60 * 10 - 1 { println!("        {t:.0} min: verdient {:.2e}, Runden {:?}, Aufträge normal/eilig {:?}, Krähen entwischt/alle {:?}, Hühner {}, Ziele {}, Rang {}", g.earned - e, b.runs, b.done, b.crows, b.hens, b.goals, g.fun.rank); e = g.earned; seen += 1; let all: f64 = g.fun.book.iter().sum(); println!("        Anteile min %: {:?}", g.fun.book.map(|x| (x / all * 100.).round())); g.fun.book = [0.; 9] }
-        if done.iter().all(|d| *d) { let gap = b.buys.windows(2).map(|w| w[1] - w[0]).fold(0., f32::max); println!("min Runden Zeit/Soll {:.2?}", b.pace); println!("fertig nach {t:.0} min, {} Käufe, längste Pause ohne Kauf {gap:.1} min", b.buys.len()); assert!(gap < 8. && b.runs[3] > 0 && b.done[1] > 0 && b.crows[1] > 0 && b.hens > 0); let _ = seen; endlos(g, b); return } }
+        if f % (60 * 60 * 10) == 60 * 60 * 10 - 1 { println!("        {t:.0} min: verdient {:.2e}, Aufträge normal/eilig {:?}, Krähen entwischt/alle {:?}, Hühner {}, Ziele {}, Rang {}", g.earned - e, b.done, b.crows, b.hens, b.goals, g.fun.rank); e = g.earned; seen += 1; let all: f64 = g.fun.book.iter().sum(); println!("        Anteile min %: {:?}", g.fun.book.map(|x| (x / all * 100.).round())); g.fun.book = [0.; 8] }
+        if done.iter().all(|d| *d) { let gap = b.buys.windows(2).map(|w| w[1] - w[0]).fold(0., f32::max); println!("fertig nach {t:.0} min, {} Käufe, längste Pause ohne Kauf {gap:.1} min", b.buys.len()); assert!(gap < 8. && b.done[1] > 0 && b.crows[1] > 0 && b.hens > 0); let _ = seen; endlos(g, b); return } }
     panic!("nicht fertig: {:?} Geld {} Lager {:?} Ort {:?} Korb {:?} Bestellung {:?} Kasse {}", done, g.money, g.stock, (g.player.x, g.player.z, g.input), g.player.carry.iter().map(|c| c.item).collect::<Vec<_>>(), g.order.as_ref().map(|o| (&o.want, o.phase, o.x)), g.cash);
 }
 
@@ -81,15 +79,15 @@ fn bot_spielt_durch() {
 #[test]
 fn ungeschickt_macht_es_schwerer() {
     let mut g = Game::new(11); let mut b = Bot::new(true); b.slow = 0.88; b.wait = 27; let mut n = 0;
-    for f in 0..60 * 60 * 60 { b.step(&mut g); g.step(1. / 60.); g.events.clear(); n = f } println!("ungeschickt nach {} min: Ausbauten {}, Helfer {}, Rang {}, Runden {:?}, Aufträge normal/eilig {:?}, Krähen entwischt/alle {:?}, Hühner {}, Ziele {}, min Zeit/Soll {:.2?}", n / 3600, g.open.iter().filter(|o| **o).count(), g.helpers.len(), g.fun.rank, b.runs, b.done, b.crows, b.hens, b.goals, b.pace);
-    assert!(b.runs[2] + b.runs[3] > 3 && b.done[0] + b.done[1] > 5 && b.hens > 2);
+    for f in 0..60 * 60 * 60 { b.step(&mut g); g.step(1. / 60.); g.events.clear(); n = f } println!("ungeschickt nach {} min: Ausbauten {}, Helfer {}, Rang {}, Aufträge normal/eilig {:?}, Krähen entwischt/alle {:?}, Hühner {}, Ziele {}", n / 3600, g.open.iter().filter(|o| **o).count(), g.helpers.len(), g.fun.rank, b.done, b.crows, b.hens, b.goals);
+    assert!(b.done[0] + b.done[1] > 5 && b.hens > 2);
 }
 
 /// Nach dem letzten Ausbau geht es weiter: Es gibt auch nach vielen Stunden noch alle paar Minuten etwas zu kaufen.
 fn endlos(mut g: Game, mut b: Bot) {
     let hours = std::env::var("STUNDEN").ok().and_then(|x| x.parse().ok()).unwrap_or(2); let mut e = g.earned;
     for h in 1..=hours { let n = b.buys.len(); for _ in 0..60 * 60 * 60 { b.step(&mut g); g.step(1. / 60.); g.events.clear() }
-        println!("Stunde +{h}: {} Käufe, Stufen {:?}, Ruf {}, Rang {}, verdient {:.3e}, Runden {:?}, Aufträge {:?}, Krähen {:?}, Hühner {}, Ziele {}", b.buys.len() - n, g.level, g.fame, g.fun.rank, g.earned - e, b.runs, b.done, b.crows, b.hens, b.goals); assert!(b.buys.len() - n > 6 && g.earned.is_finite() && g.earned > e); e = g.earned }
+        println!("Stunde +{h}: {} Käufe, Stufen {:?}, Ruf {}, Rang {}, verdient {:.3e}, Aufträge {:?}, Krähen {:?}, Hühner {}, Ziele {}", b.buys.len() - n, g.level, g.fame, g.fun.rank, g.earned - e, b.done, b.crows, b.hens, b.goals); assert!(b.buys.len() - n > 6 && g.earned.is_finite() && g.earned > e); e = g.earned }
 }
 
 fn big() -> Game { let mut g = Game::new(3); for i in 0..UNLOCKS.len() { g.unlock(i, true) } g.player.x = 0.; g.player.z = -1.; g }
@@ -150,9 +148,10 @@ fn angebote_sind_erfuellbar() {
 }
 
 #[test]
-fn hofrunden_sind_begehbar() {
-    for seed in 1..40 { let mut g = big(); g.rng = engine::math::Rng(seed * 7 + 1); g.fun.rank = seed; let mut t = 0; while g.fun.run.is_none() { g.step(1. / 60.); t += 1; assert!(t < 60 * 120) }
-        let r = g.fun.run.as_ref().unwrap(); assert!(r.arch.len() >= 4 && r.par > 4.); for a in &r.arch { assert!(!g.solid(a.0, a.1), "Bogen im Hindernis {a:?}") } }
+fn hofrunde_aus_altem_stand_verschwindet() {
+    // Das Ziel wird getauscht, die Stufen des Vorteils darf man neu vergeben.
+    let mut g = big(); g.fun.goals = [G_PICK, G_RUN, G_GOLD].map(|kind| Goal { kind, item: 2, need: 20, have: 7, stars: 1 }).to_vec(); g.fun.perks[P_RUN] = 3; g.fun.picks = 1; let mut h = Game::load(&g.save(), 1).unwrap();
+    assert_eq!((h.fun.perks[P_RUN], h.fun.picks, h.fun.goals.len(), h.fun.goals[0], h.fun.goals[2]), (0, 4, 3, g.fun.goals[0], g.fun.goals[2])); assert!(h.fun.goals[1].kind != G_RUN); for _ in 0..4 { assert!(h.fun.pick.iter().all(|&p| p as usize != P_RUN)); assert!(h.choose(0)) } assert_eq!(h.fun.perks[P_RUN], 0);
 }
 
 #[test]
@@ -169,7 +168,7 @@ fn konditorei_mit_helfern() {
 
 #[test]
 fn alte_spielstaende_laden() {
-    let mut g = Game::new(4); g.money = 77.; g.stock[1] = 5; g.fame = 3; let s = g.save(); let v4 = 2 + 4; let mut a = s.clone(); a[2] = 3; a.truncate(s.len() - v4); let h = Game::load(&a, 1).expect("Version 3"); assert_eq!((h.money, h.fame, h.shop, h.truck_mode), (77., 3, 0, T_SELF)); let v3 = v4 + 8 + 4 + 4 + 4 + 8 + 12 + 1 + PERKS * 2 + 1; let v2 = SITES.len() * 2 + ITEMS * 4 + 4 + 1;
+    let mut g = Game::new(4); g.money = 77.; g.stock[1] = 5; g.fame = 3; let s = g.save(); let v5 = 2; let mut a = s.clone(); a[2] = 4; a.truncate(s.len() - v5); let h = Game::load(&a, 1).expect("Version 4"); assert_eq!((h.money, h.fame), (77., 3)); let v4 = v5 + 2 + 4; let mut a = s.clone(); a[2] = 3; a.truncate(s.len() - v4); let h = Game::load(&a, 1).expect("Version 3"); assert_eq!((h.money, h.fame, h.shop, h.truck_mode), (77., 3, 0, T_SELF)); let v3 = v4 + 8 + 4 + 4 + 4 + 8 + 12 + 1 + PERKS * 2 + 1; let v2 = SITES.len() * 2 + ITEMS * 4 + 4 + 1;
     let mut a = s.clone(); a[2] = 2; a.truncate(s.len() - v3); let h = Game::load(&a, 1).expect("Version 2"); assert_eq!((h.money, h.stock[1], h.fame, h.fun.rank), (77., 5, 3, 0));
     let mut a = s.clone(); a[2] = 1; a.truncate(s.len() - v3 - v2); let h = Game::load(&a, 1).expect("Version 1"); assert_eq!((h.money, h.stock[1], h.fame), (77., 5, 0));
 }
