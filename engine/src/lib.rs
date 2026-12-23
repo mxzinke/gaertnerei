@@ -1,8 +1,8 @@
 //! Schnittstelle zum Browser: einfache C-Funktionen und Zeiger in den WASM-Speicher, ohne Bindungs-Bibliothek.
-pub mod game; pub mod math; pub mod mesh; pub mod render; pub mod world;
-use game::*; use render::*; use world::*;
+pub mod fun; pub mod game; pub mod math; pub mod mesh; pub mod render; pub mod world;
+use fun::*; use game::*; use render::*; use world::*;
 
-struct App { g: Game, v: View, tool: u8, plan: Vec<(i32, i32)>, buf: Vec<u8>, hud: Vec<f32>, ev: Vec<u8> }
+struct App { g: Game, v: View, tool: u8, plan: Vec<(i32, i32)>, buf: Vec<u8>, hud: Vec<f32>, ev: Vec<u8>, fun: Vec<f32>, news: [f32; 3] }
 static mut APP: Option<App> = None;
 #[allow(static_mut_refs)]
 fn app() -> &'static mut App { unsafe { APP.as_mut().expect("start() fehlt") } }
@@ -10,7 +10,7 @@ fn app() -> &'static mut App { unsafe { APP.as_mut().expect("start() fehlt") } }
 macro_rules! api { ($($(#[$m:meta])* fn $n:ident($($a:ident: $t:ty),*) $(-> $r:ty)? $b:block)*) => { $($(#[$m])* #[no_mangle] pub extern "C" fn $n($($a: $t),*) $(-> $r)? $b)* } }
 
 api! {
-    fn start(seed: u32) { unsafe { APP = Some(App { g: Game::new(seed), v: View::new(), tool: 0, plan: vec![], buf: vec![], hud: vec![], ev: vec![] }) } }
+    fn start(seed: u32) { unsafe { APP = Some(App { g: Game::new(seed), v: View::new(), tool: 0, plan: vec![], buf: vec![], hud: vec![], ev: vec![], fun: vec![], news: [0.; 3] }) } }
     fn buffer(n: usize) -> *mut u8 { let a = app(); a.buf = vec![0; n]; a.buf.as_mut_ptr() }
     /// Lädt den Spielstand aus dem Puffer. 1 bei Erfolg.
     fn load(seed: u32) -> u32 { let a = app(); match Game::load(&a.buf, seed) { Some(g) => { a.g = g; a.v.snap = true; a.g.dirty = true; 1 } None => 0 } }
@@ -39,13 +39,29 @@ api! {
     fn earned() -> f64 { app().g.earned }
     fn played() -> f64 { app().g.played }
     /// Zustand für die Oberfläche: [getragen, Platz, Hinweis, Lagerplatz, Helferzahl, eingestellt?, Ausrüstung x3, dann je Helfer (14) Aufgabe+Stufe, dann je Standort offen, dann je Ware Bestand, dann je Ware Stufe, zuletzt Ruf]
-    fn hud() -> *const f32 { let a = app(); let g = &a.g; let mut h = vec![g.player.carry.len() as f32, cap(g.gear[0]) as f32, g.goal().map_or(0., |x| x.0 as f32), g.stock_cap() as f32, g.helpers.len() as f32, g.hired as u8 as f32]; h.extend(g.gear.map(|x| x as f32)); for i in 0..HELPER_COST.len() { let q = g.helpers.get(i); h.push(q.map_or(-1., |x| x.job as f32)); h.push(q.map_or(0., |x| x.level as f32)) } h.extend(g.sites.iter().map(|s| s.open as u8 as f32)); h.extend(g.stock.map(|x| x as f32)); h.extend(g.level.map(|x| x as f32)); h.push(g.fame as f32); a.hud = h; a.hud.as_ptr() }
+    fn hud() -> *const f32 { let a = app(); let g = &a.g; let mut h = vec![g.load_n() as f32, g.room() as f32, g.goal().map_or(0., |x| x.0 as f32), g.stock_cap() as f32, g.helpers.len() as f32, g.hired as u8 as f32]; h.extend(g.gear.map(|x| x as f32)); for i in 0..HELPER_COST.len() { let q = g.helpers.get(i); h.push(q.map_or(-1., |x| x.job as f32)); h.push(q.map_or(0., |x| x.level as f32)) } h.extend(g.sites.iter().map(|s| s.open as u8 as f32)); h.extend(g.stock.map(|x| x as f32)); h.extend(g.level.map(|x| x as f32)); h.push(g.fame as f32); a.hud = h; a.hud.as_ptr() }
     /// Sorten veredeln: Preis je Stück bei `up` zusätzlichen Stufen, Kosten und Kauf der nächsten Stufe.
     fn item_price(i: usize, up: u32) -> f64 { let g = &app().g; price(i as u8, g.level[i] + up) * g.bonus() }
     fn level_price(i: usize) -> f64 { let l = app().g.level[i]; if l >= MAX_LEVEL { 0. } else { level_cost(i as u8, l) } }
     fn level_up(i: usize) -> u32 { let c = level_price(i); let g = &mut app().g; if c == 0. || g.money < c { return 0 } g.money -= c; g.level[i] += 1; g.events.push(if g.level[i] % 25 == 0 { EV_UNLOCK } else { EV_BUILD }); 1 }
+    fn fame_bonus() -> f64 { app().g.fame_bonus() }
     fn orders() -> f64 { app().g.fame as f64 }
-    fn order_reward() -> f64 { let g = &app().g; g.order.as_ref().filter(|o| o.phase == 1).map_or(0., |o| g.reward(o)) }
+    fn order_reward() -> f64 { app().g.order.as_ref().filter(|o| o.phase == 1).map_or(0., |o| o.pay) }
+    fn offer_pay(k: usize) -> f64 { app().g.fun.offers.get(k).map_or(0., |o| o.pay) }
+    fn accept(k: usize) -> u32 { app().g.accept(k) as u32 }
+    fn give_up() -> u32 { app().g.give_up() as u32 }
+    /// Einen der drei Vorteile nehmen.
+    fn choose(k: usize) -> u32 { app().g.choose(k) as u32 }
+    /// Nächste Meldung [Nummer, a, b] oder 0.
+    fn news() -> *const f32 { let a = app(); if a.g.fun.news.is_empty() { return std::ptr::null() } a.news = a.g.fun.news.remove(0); a.news.as_ptr() }
+    /// Zustand der Herausforderungen: [Schwungstufe, Restzeit 0..1, Weg zur nächsten Stufe 0..1, Sterne, nötig, Rang, offene Wahl, 3 Vorteile, 12 Vorteilsstufen (10..22), 3 Ziele je [Art, Ware, Stand, Ziel, Sterne] (22..37), Runde [Zustand 0/1/2, Bogen, Bögen, Zeit, Sollzeit] (37..42), Auftrag [aktiv, Rest, Eilzeit, Ruf, Sorten, 4x(Ware, gewünscht, geladen)] (42..59), Angebote (59), je [Ruf, Eilzeit, Sorten, 4x(Ware, Menge)] (60..93)]
+    fn fun() -> *const f32 {
+        let a = app(); let g = &a.g; let f = &g.fun; let s = f.stage as usize; let mut h = vec![s as f32, (f.hold / g.hold_max()).clamp(0., 1.), ((f.swing - SWING[s]) / (SWING[s + 1] - SWING[s])).clamp(0., 1.), f.stars as f32, g.rank_need() as f32, f.rank as f32, f.picks as f32]; h.extend(f.pick.map(|x| x as f32)); h.extend(f.perks.map(|x| x as f32));
+        for i in 0..3 { let q = f.goals.get(i); h.extend(q.map_or([-1.; 5], |q| [q.kind as f32, q.item as f32, q.have as f32, q.need as f32, q.stars as f32])) }
+        h.extend(f.run.as_ref().map_or([0.; 5], |r| [if r.i == 0 { 1. } else { 2. }, r.i as f32, r.arch.len() as f32, r.t, r.par]));
+        let o = g.order.as_ref().filter(|o| o.phase == 1 && !o.want.is_empty()); h.extend(o.map_or([0.; 5], |o| [1., o.left, o.time, o.fame as f32, o.want.len() as f32])); for i in 0..4 { h.extend(o.and_then(|o| o.want.get(i)).map_or([-1.; 3], |w| [w.0 as f32, w.1 as f32, w.2 as f32])) }
+        h.push(f.offers.len() as f32); for k in 0..3 { let o = f.offers.get(k); h.extend(o.map_or([0.; 3], |o| [o.fame as f32, o.time, o.want.len() as f32])); for i in 0..4 { h.extend(o.and_then(|o| o.want.get(i)).map_or([-1.; 2], |w| [w.0 as f32, w.1 as f32])) } } a.fun = h; a.fun.as_ptr()
+    }
     fn gear_cost(k: usize) -> u32 { let l = app().g.gear[k] as usize; GEAR_COST[k].get(l).copied().unwrap_or(0) }
     fn gear_value(k: usize, l: u32) -> f32 { let l = l as u8; match k { 0 => cap(l) as f32, 1 => reach(l), _ => speed(l) / speed(0) * 100. } }
     fn buy_gear(k: usize) -> u32 { let c = gear_cost(k); let g = &mut app().g; if c == 0 || g.money < c as f64 { return 0 } g.money -= c as f64; g.gear[k] += 1; g.events.push(EV_BUILD); 1 }
@@ -74,6 +90,10 @@ api! {
     }
     /// Nur für Tests und Vorschaubilder.
     fn cheat(money: f64, unlocks: u32) { let g = &mut app().g; g.money += money; for i in 0..UNLOCKS.len() { if i < unlocks as usize && !g.open[i] { g.unlock(i, true); if let Gives::Helper = UNLOCKS[i].gives { g.hire(0) } } } g.fill_queue() }
+    /// Nur für Tests: Sterne schenken.
+    fn gift(n: u32) { app().g.star(n) }
+    /// Nur für Tests: Ort der ersten Krähe (0), des Huhns (1), des nächsten Bogens (2), der nächsten Goldpflanze (3), sonst 99.
+    fn spot(k: u32) -> *const f32 { let a = app(); let g = &a.g; let q = match k { 0 => g.fun.crows.iter().find(|c| c.phase == 1).map(|c| (c.x, c.z)), 1 => g.fun.hen.as_ref().map(|h| (h.a.x, h.a.z)), 2 => g.fun.run.as_ref().map(|r| (r.arch[r.i].0, r.arch[r.i].1)), _ => g.sites.iter().flat_map(|s| s.plants.iter()).find(|p| p.gold).map(|p| (p.x, p.z)) }.unwrap_or((99., 99.)); a.news = [q.0, q.1, 0.]; a.news.as_ptr() }
     fn place(x: f32, z: f32) { let a = app(); a.g.player.x = x; a.g.player.z = z; a.v.snap = true }
 }
 fn state(a: &App) -> u32 {

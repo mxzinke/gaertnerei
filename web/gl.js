@@ -19,9 +19,9 @@ const HEAD = '#version 300 es\nprecision highp float; precision highp int;\n';
 const VERT = `layout(location=0) in vec3 aP; layout(location=1) in vec4 aN; layout(location=2) in vec4 aC; layout(location=3) in vec4 m0; layout(location=4) in vec4 m1; layout(location=5) in vec4 m2; layout(location=6) in vec4 aT;
 uniform mat4 uVP; uniform float uTime;
 vec3 place(out vec3 n) { vec4 p = vec4(aP, 1.); vec3 w = vec3(dot(m0, p), dot(m1, p), dot(m2, p)); n = vec3(dot(m0.xyz, aN.xyz), dot(m1.xyz, aN.xyz), dot(m2.xyz, aN.xyz));
-  float h = aP.y * aT.w; w.x += (sin(uTime * 1.7 + m0.w * .9 + m2.w * .5) + sin(uTime * 3.1 + m2.w * 1.7) * .35) * h * .32; w.z += sin(uTime * 1.3 + m0.w * .6) * h * .14; return w; }`;
+  float h = aP.y * (aT.w > 1.5 ? aT.w - 2. : aT.w); w.x += (sin(uTime * 1.7 + m0.w * .9 + m2.w * .5) + sin(uTime * 3.1 + m2.w * 1.7) * .35) * h * .32; w.z += sin(uTime * 1.3 + m0.w * .6) * h * .14; return w; }`;
 const SRC = {
-  main: [VERT + `out vec3 vP, vN; out vec4 vC; void main() { vec3 n; vP = place(n); vN = n; vec3 c = pow(aC.rgb, vec3(2.2)); vC = vec4(mix(c, c * aT.rgb, step(.5, aN.w)), aC.a); gl_Position = uVP * vec4(vP, 1.); }`,
+  main: [VERT + `out vec3 vP, vN; out vec4 vC; void main() { vec3 n; vP = place(n); vN = n; vec3 c = pow(aC.rgb, vec3(2.2)); vC = vec4(mix(c, c * aT.rgb, step(.5, aN.w)), aC.a); if (aT.w > 1.5) vC.rgb = mix(vec3(1., .36, .0), vec3(1., .74, .06), clamp(dot(c, vec3(.4, .5, .1)) * 1.2 + sin(uTime * 4. + vP.y * 5. + vP.x) * .25, 0., 1.)) * 1.15; gl_Position = uVP * vec4(vP, 1.); }`,
     LIGHT + `in vec3 vP, vN; in vec4 vC; out vec4 o; uniform float uAlpha, uGhost; uniform vec3 uTint; void main() { if (uAlpha < 0.) { o = vec4(.19, .105, .13, vC.a * .48); return; } vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n; vec3 c = vC.rgb; if (uGhost > .5) c = uTint; o = vec4(tone(light(c, n, vP, vC.a, 1.)), uAlpha); if (uAlpha < .5) o.a += pow(1. - abs(dot(n, normalize(uEye - vP))), 2.) * .35; }`],
   depth: [VERT + `void main() { vec3 n; gl_Position = uVP * vec4(place(n), 1.); }`, `void main() {}`],
   ground: [`layout(location=0) in vec2 aP; uniform mat4 uVP; out vec3 vP; void main() { vP = vec3(aP.x, 0., aP.y); gl_Position = uVP * vec4(vP, 1.); }`,

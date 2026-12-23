@@ -29,7 +29,9 @@ export async function loadAll() {
     const v = (await all()).filter(x => x.data); usable = idbOk = true; const now = v.filter(x => x.key === 'a' || x.key === 'b').sort((a, b) => b.n - a.n);
     l.push(...now); if (now[0]?.key === 'a') slot = 'b'; old = v.filter(x => x.key.startsWith('h-')).sort((a, b) => (b.why === 'tag') - (a.why === 'tag') || b.time - a.time); // „vorher“ sind abgelöste Höfe, darum zuletzt
   } catch (e) { console.warn(e); }
-  l.sort((a, b) => b.n - a.n); n = l[0]?.n ?? 0; return { list: [...l, ...old].map(x => x.data), lost: !usable && !l.length };
+  l.sort((a, b) => b.n - a.n); const lost = !usable && !l.length;
+  // Ein Ersatzhof zählt weit unter null, damit der alte gewinnt, sobald er wieder lesbar ist.
+  n = l[0]?.n ?? (lost ? -1e9 : 0); return { list: [...l, ...old].map(x => x.data), lost };
 }
 /** Speichert. Liefert false, wenn das Gerät gar nichts annimmt. */
 export function save(data) {

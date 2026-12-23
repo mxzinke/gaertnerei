@@ -37,10 +37,16 @@ Die Engine schreibt pro Bild alle Instanzen in den WASM-Speicher. Der Renderer l
 - Geld sammelt man selbst ein, bis es einen Kassier gibt.
 - Jeder Helfer bekommt ein Beet, einen Stall oder die Mühle zugewiesen und kann geschult werden.
 - Mühle: 2 Weizen werden 1 Mehl. Bäckerei: 2 Mehl werden 1 Brot. Konditorei: 2 Mehl, 2 Eier und 1 Milch werden 1 Torte. Zutaten kommen auf die Paletten vor dem Haus, von Hand, per Band oder durch Helfer.
-- Helfer beliefern der Reihe nach Lieferwagen, Maschinen und Stand, je nachdem, wo etwas fehlt.
-- Der Lieferwagen zahlt den dreifachen Preis. Jede Bestellung steigert den Ruf: 2 % mehr auf alles.
+- Helfer sichern nur die Grundversorgung: Sie beliefern Maschinen und Stand, je nachdem, wo etwas fehlt. Aufträge, Gold, Krähen, Huhn und Hofrunden sind allein Sache der Spielfigur (`engine/src/fun.rs`).
+- Am Lieferwagen wählt man einen von bis zu drei Aufträgen. In der Eilzeit zahlt er doppelt, danach normal, eine Strafe gibt es nicht. Aufträge steigern den Ruf: 2 % mehr auf alles je Punkt, ab 50 noch 1 %.
+- Ernteschwung: Wer ohne Pause erntet, steigt bis Stufe 4, läuft schneller, reicht weiter und bekommt je Stufe 35 % des Preises sofort dazu.
+- Goldpflanzen erntet nur die Spielfigur. Gold und Auftragsware brauchen keinen Korbplatz.
+- Krähen fressen reife Beete leer, bis man sie verjagt oder sie nach 14 Sekunden satt sind. Ab und zu büxt ein Huhn aus.
+- Hofrunden: Blumenbögen der Reihe nach durchlaufen, ein bis drei Sterne je nach Zeit. Die Strecken entstehen zufällig auf begehbaren Wegen.
+- Drei Ziele laufen immer, sie bringen Sterne. Genug Sterne ergeben einen Rang und die Wahl aus drei dauerhaften Vorteilen.
+- Belohnungen richten sich nach dem, was der Stand gerade von selbst einbringt (`Game::sec`), damit Mitspielen in jeder Phase lohnt. `VERGLEICH=1` beim Testspieler misst Mitspielen gegen Zuschauen.
 - Jede Sorte lässt sich ohne Ende veredeln: 15 % mehr je Stufe, jede 25. Stufe verdoppelt. Preise und Kosten stehen unten in `world.rs`.
-- Ist der Stand für eine Ware voll, wird sie nicht mehr geerntet (Weizen schon, sobald die Mühle steht). Was schon im Korb liegt, nimmt der Kompost neben dem Stand. Jede Ware dort lässt alle Beete ein Stück wachsen.
+- Ist der Stand für eine Ware voll, kauft er Mitgebrachtes trotzdem, aber nur zum halben Preis. Helfer bringen Überschuss auf den Kompost, das lässt alle Beete ein Stück wachsen.
 - Bei geschlossenem Spiel steht alles still.
 
 ## Spielstand
@@ -49,7 +55,7 @@ Die Engine schreibt pro Bild alle Instanzen in den WASM-Speicher. Der Renderer l
 
 Safari löscht Daten von Webseiten nach sieben Nutzungstagen ohne Besuch, Spiele auf dem Home-Bildschirm sind davon [ausgenommen](https://webkit.org/tracking-prevention/). Deren Speicher ist von Safari getrennt, der Stand muss also einmal als Datei hinüber. Das Löschen des Symbols oder der Websitedaten übersteht nur die Datei („Sichern“).
 
-Das Format beginnt mit `GS` und einer Versionsnummer (jetzt 2, Version 1 wird noch gelesen). Bei Änderungen am Format die Version erhöhen und alte Stände in `Game::load` weiter lesen. Die Reihenfolge in `SITES`, `UNLOCKS` und `ITEM` ist Teil des Formats: nur hinten anfügen.
+Das Format beginnt mit `GS` und einer Versionsnummer (jetzt 3, ältere werden noch gelesen). Bei Änderungen am Format die Version erhöhen und alte Stände in `Game::load` weiter lesen. Die Reihenfolge in `SITES`, `UNLOCKS` und `ITEM` ist Teil des Formats: nur hinten anfügen.
 
 ## Schrift
 
