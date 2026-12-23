@@ -115,12 +115,12 @@ impl Game {
             self.fun.crow_cd = self.rng.r(34., 58.) * (1. - 0.02 * self.fun.rank.min(15) as f32);
         }
     }
-    /// Vogelscheuchen: hängen nach drei Krähen schief, bis die Spielfigur sie im Vorbeigehen aufrichtet.
+    /// Vogelscheuchen: hängen nach acht Krähen schief und stehen nach einer Pause von selbst wieder auf, im Vorbeigehen sofort.
     pub fn step_straw(&mut self, dt: f32) {
         let at: Vec<(f32, f32)> = self.things.iter().filter(|t| t.0.kind == SCARE).map(|t| (t.0.x as f32, t.0.z as f32)).collect();
-        self.straw.retain(|s| at.contains(&(s.x, s.z))); for (x, z) in at { if !self.straw.iter().any(|s| s.x == x && s.z == z) { self.straw.push(Straw { x, z, left: SCARE_N, tilt: 0., shake: 0. }) } }
+        self.straw.retain(|s| at.contains(&(s.x, s.z))); for (x, z) in at { if !self.straw.iter().any(|s| s.x == x && s.z == z) { self.straw.push(Straw { x, z, left: SCARE_N, tilt: 0., shake: 0., rest: 0. }) } }
         let (px, pz) = (self.player.x, self.player.z); let mut fixed = vec![];
-        for s in &mut self.straw { s.shake = (s.shake - dt * 1.4).max(0.); let to = 1. - s.left as f32 / SCARE_N as f32; let to = if to < 1. { to * 0.3 } else { 1. }; s.tilt += (to - s.tilt) * (dt * 7.).min(1.); if s.left < SCARE_N && !self.building && (s.x - px).hypot(s.z - pz) < 1.35 { if s.left == 0 { fixed.push([s.x, 1.2, s.z]) } s.left = SCARE_N; s.shake = 1. } }
+        for s in &mut self.straw { s.shake = (s.shake - dt * 1.4).max(0.); if s.left == 0 { s.rest += dt; if s.rest > SCARE_REST { s.left = SCARE_N; s.shake = 1. } } else { s.rest = 0. } let to = 1. - s.left as f32 / SCARE_N as f32; let to = if to < 1. { to * 0.3 } else { 1. }; s.tilt += (to - s.tilt) * (dt * 7.).min(1.); if s.left < SCARE_N && !self.building && (s.x - px).hypot(s.z - pz) < 1.35 { if s.left == 0 { fixed.push([s.x, 1.2, s.z]) } s.left = SCARE_N; s.shake = 1. } }
         for p in fixed { self.swing(3.); self.events.push(EV_BUILD); for k in 0..7 { let a = k as f32 * 0.9; self.sparks.push(Spark { mesh: crate::mesh::STAR, p, v: [a.sin() * 1.6, 3., a.cos() * 1.6], t: 0., life: 0.6, s: 1. }) } }
     }
     /// Nächster Fressplatz in einem Beet: am liebsten Gold, sonst irgendetwas Reifes.
@@ -172,16 +172,18 @@ impl Game {
     pub fn count(&mut self, kind: u8, item: u8, n: u32) { for g in &mut self.fun.goals { if g.kind == kind && (kind != G_PICK || g.item == item) { g.have = (g.have + n).min(g.need) } } }
     pub fn rank_need(&self) -> u32 { 4 + self.fun.rank * 6 / 5 - (self.fun.rank * 6 / 5).saturating_sub(24) }
     pub fn star(&mut self, n: u32) { self.fun.stars += n; while self.fun.stars >= self.rank_need() { self.fun.stars -= self.rank_need(); self.fun.rank += 1; self.fun.picks += 1; if self.fun.picks == 1 { self.draw_perks() } self.tell(N_RANK, self.fun.rank as f32, 0.) } }
-    pub fn draw_perks(&mut self) { let mut l: Vec<u8> = (0..PERKS as u8).filter(|&p| { let p = p as usize; (PERK_MAX[p] == 0 || self.fun.perks[p] < PERK_MAX[p]) && match p { P_SCARE => self.open[2], P_RUN => self.open[4], P_TIME | P_ORDER => self.truck, P_HELPER => self.hired, _ => true } }).collect(); for k in 0..3 { self.fun.pick[k] = l.swap_remove(self.rng.n(l.len())) } }
+    pub fn draw_perks(&mut self) { let mut l: Vec<u8> = (0..PERKS as u8).filter(|&p| { let p = p as usize; (PERK_MAX[p] == 0 || self.fun.perks[p] < PERK_MAX[p]) && match p { P_SCARE => self.open[2], P_RUN => self.open[4], P_TIME => self.truck && self.truck_mode == T_SELF, P_ORDER => self.truck && self.truck_mode != T_OFF, P_HELPER => self.hired, _ => true } }).collect(); for k in 0..3 { self.fun.pick[k] = l.swap_remove(self.rng.n(l.len())) } }
     pub fn choose(&mut self, k: usize) -> bool { if self.fun.picks == 0 || k > 2 { return false } let p = self.fun.pick[k] as usize; self.fun.perks[p] += 1; self.fun.picks -= 1; if self.fun.picks > 0 { self.draw_perks() } self.events.push(EV_UNLOCK); true }
     fn new_goal(&mut self, slot: usize) -> Goal {
-        let mut l = vec![G_PICK, G_PICK, G_SELL, G_SWING]; l.push(G_GOLD); if self.open[2] { l.push(G_CROW) } if self.truck { l.extend([G_ORDER, G_ORDER]); if self.fun.rank > 1 { l.push(G_EXPRESS) } } if self.open[4] { l.push(G_RUN) } if self.sites[4].open { l.push(G_HEN) }
+        let mut l = vec![G_PICK, G_PICK, G_SELL, G_SWING]; l.push(G_GOLD); if self.open[2] { l.push(G_CROW) } if self.truck && self.truck_mode == T_SELF { l.extend([G_ORDER, G_ORDER]); if self.fun.rank > 1 { l.push(G_EXPRESS) } } if self.open[4] { l.push(G_RUN) } if self.sites[4].open { l.push(G_HEN) }
         l.retain(|&k| !self.fun.goals.iter().any(|g| g.kind == k)); let kind = if l.is_empty() { G_PICK } else { l[self.rng.n(l.len())] };
         let own: Vec<u8> = (0..SITES.len()).filter(|&i| self.sites[i].open && SITES[i].kind == Kind::Bed).map(|i| SITES[i].item).collect(); let item = if kind == G_PICK { own[self.rng.n(own.len())] } else { 0 };
         // Der erste Platz ist kurz, der dritte lang
         let base = match kind { G_PICK => 22., G_SELL => 30., G_GOLD => 2.4, G_CROW => 4., G_ORDER => 1.4, G_EXPRESS => 1., G_SWING => 1.4, G_RUN => 0.9, _ => 0.9 } * [0.8, 1.5, 2.6][slot] * (1. + 0.06 * self.fun.rank.min(25) as f32);
         let need = (base * self.rng.r(0.9, 1.15)).round().max(1.) as u32; let need = if kind == G_PICK || kind == G_SELL { (need + 2) / 5 * 5 } else { need }; Goal { kind, item, need, have: 0, stars: 1 + slot as u32 }
     }
+    /// Ohne eigene Aufträge gibt es auch keine Ziele dazu.
+    pub fn swap_goals(&mut self) { if self.truck_mode != T_SELF { for i in 0..self.fun.goals.len() { if matches!(self.fun.goals[i].kind, G_ORDER | G_EXPRESS) { self.fun.goals[i].kind = 255; let n = self.new_goal(i); self.fun.goals[i] = n } } } if self.fun.picks > 0 { self.draw_perks() } }
     fn step_goals(&mut self) {
         if !self.open[1] { return } while self.fun.goals.len() < 3 { let g = self.new_goal(self.fun.goals.len()); self.fun.goals.push(g) }
         for i in 0..3 { let g = self.fun.goals[i]; if g.have >= g.need { self.fun.goals[i].kind = 255; let n = self.new_goal(i); self.fun.goals[i] = n; let a = self.sec(6. * g.stars as f64); self.fun.book[7] += a; let p = [self.player.x, 1.8, self.player.z]; self.earn(a, p, true); self.tell(N_GOAL, g.stars as f32, i as f32); self.events.push(EV_STAR); self.star(g.stars) } }

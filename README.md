@@ -39,10 +39,13 @@ Die Engine schreibt pro Bild alle Instanzen in den WASM-Speicher. Der Renderer l
 - Mühle: 2 Weizen werden 1 Mehl. Bäckerei: 2 Mehl werden 1 Brot. Konditorei: 2 Mehl, 2 Eier und 1 Milch werden 1 Torte. Zutaten kommen auf die Paletten vor dem Haus, von Hand, per Band oder durch Helfer.
 - Helfer sichern nur die Grundversorgung: Sie beliefern Maschinen und Stand, je nachdem, wo etwas fehlt. Aufträge, Gold, Krähen, Huhn und Hofrunden sind allein Sache der Spielfigur (`engine/src/fun.rs`).
 - Am Lieferwagen wählt man einen von bis zu drei Aufträgen. In der Eilzeit zahlt er doppelt, danach normal, eine Strafe gibt es nicht. Aufträge steigern den Ruf: 2 % mehr auf alles je Punkt, ab 50 noch 1 %.
+- Der Lieferwagen lässt sich unter „Helfer“ umstellen: selbst beladen, Fahrer oder abbestellt. Der Fahrer holt Ware vom Stand und verkauft sie für 15 % mehr, ohne Eilzeit.
+- Der Stand wächst in vier Grössen, danach zu Hofladen, Markthalle und Feinkosthaus (`SHOP_MESH`). Der Laden lässt sich unter „Ausrüstung“ ohne Ende einrichten, 5 % auf alles je Stufe.
+- Lagerkisten: 12 Plätze mehr je Sorte, 10 % grössere Einkäufe und drei Waren mehr je Fahrt des Fahrers. Jede kostet das Doppelte der vorigen, höchstens 20.
 - Ernteschwung: Wer ohne Pause erntet, steigt bis Stufe 4, läuft schneller, reicht weiter und bekommt je Stufe 35 % des Preises sofort dazu.
 - Goldpflanzen erntet nur die Spielfigur. Gold und Auftragsware brauchen keinen Korbplatz.
 - Krähen fressen reife Beete leer, bis man sie verjagt oder sie nach 14 Sekunden satt sind. Ab und zu büxt ein Huhn aus.
-- Vogelscheuchen gibt es im Baumodus, sobald das erste zusätzliche Land gekauft ist. Jede erschreckt im Umkreis von 4,5 m drei Krähen, hängt dann schief und wirkt erst wieder, wenn die Spielfigur vorbeiläuft. Freche Krähen (mehr mit jedem Rang) ignorieren sie. Geld bringt nur, wer selbst verjagt. Jede weitere kostet das Dreifache, höchstens zehn.
+- Vogelscheuchen gibt es im Baumodus, sobald das erste zusätzliche Land gekauft ist. Jede erschreckt im Umkreis von 4,5 m acht Krähen, hängt dann 45 Sekunden schief und steht von selbst wieder auf, sofort, wenn die Spielfigur vorbeiläuft. Freche Krähen (mehr mit jedem Rang) ignorieren sie. Geld bringt nur, wer selbst verjagt. Jede weitere kostet das Dreifache, höchstens zehn.
 - Der Hof wächst nach hinten und zur Seite: rechts eine Wiese mit Erdbeeren, Schafen und Teich, links ein Weinhang mit Trauben und Kelterei (3 Trauben werden 1 Saft). Beide erreicht man über den Querweg bei `LANE`.
 - Hofrunden: Blumenbögen der Reihe nach durchlaufen, ein bis drei Sterne je nach Zeit. Die Strecken entstehen zufällig auf begehbaren Wegen.
 - Drei Ziele laufen immer, sie bringen Sterne. Genug Sterne ergeben einen Rang und die Wahl aus drei dauerhaften Vorteilen.
@@ -57,7 +60,7 @@ Die Engine schreibt pro Bild alle Instanzen in den WASM-Speicher. Der Renderer l
 
 Safari löscht Daten von Webseiten nach sieben Nutzungstagen ohne Besuch, Spiele auf dem Home-Bildschirm sind davon [ausgenommen](https://webkit.org/tracking-prevention/). Deren Speicher ist von Safari getrennt, der Stand muss also einmal als Datei hinüber. Das Löschen des Symbols oder der Websitedaten übersteht nur die Datei („Sichern“).
 
-Das Format beginnt mit `GS` und einer Versionsnummer (jetzt 3, ältere werden noch gelesen). Bei Änderungen am Format die Version erhöhen und alte Stände in `Game::load` weiter lesen. Die Reihenfolge in `SITES`, `UNLOCKS` und `ITEM` ist Teil des Formats: nur hinten anfügen.
+Das Format beginnt mit `GS` und einer Versionsnummer (jetzt 4, ältere werden noch gelesen). Bei Änderungen am Format die Version erhöhen und alte Stände in `Game::load` weiter lesen. Die Reihenfolge in `SITES`, `UNLOCKS` und `ITEM` ist Teil des Formats: nur hinten anfügen.
 
 ## Schrift
 

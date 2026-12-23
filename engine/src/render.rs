@@ -40,7 +40,7 @@ impl View {
         v
     }
     fn seen(&self, x: f32, y: f32, z: f32, r: f32) -> bool { self.planes.iter().all(|p| p[0] * x + p[1] * y + p[2] * z + p[3] > -r) }
-    fn put(&mut self, mesh: usize, m: &Mat, tint: [f32; 3], sway: f32) { let layer = if self.ghost_col.is_some() { 2 } else if mesh == GH_GLASS { 1 } else { 0 }; self.put_in(layer, mesh, m, tint, sway) }
+    fn put(&mut self, mesh: usize, m: &Mat, tint: [f32; 3], sway: f32) { let layer = if self.ghost_col.is_some() { 2 } else if matches!(mesh, GH_GLASS | SHOP_1_GLASS | SHOP_2_GLASS | SHOP_3_GLASS) { 1 } else { 0 }; self.put_in(layer, mesh, m, tint, sway) }
     fn put_in(&mut self, layer: usize, mesh: usize, m: &Mat, tint: [f32; 3], sway: f32) {
         let a = &m.0; let k = (a[0] * a[0] + a[4] * a[4] + a[8] * a[8]).max(a[1] * a[1] + a[5] * a[5] + a[9] * a[9]).sqrt(); if !self.seen(a[3], a[7], a[11], RADIUS[mesh] * k + 1.2) { return }
         let t = self.ghost_col.unwrap_or(tint); let mut i = [0f32; 16]; i[..12].copy_from_slice(a); i[12] = t[0]; i[13] = t[1]; i[14] = t[2]; i[15] = sway; self.lists[mesh][layer].push(i)
@@ -48,7 +48,7 @@ impl View {
     fn at(&mut self, mesh: usize, x: f32, y: f32, z: f32, yaw: f32, s: f32) { let m = Mat::at(x, y, z).ry(yaw).su(s); self.put(mesh, &m, W1, 0.) }
 
     pub fn camera(&mut self, g: &Game, dt: f32) {
-        let aspect = self.w / self.h; let base = if g.building { 17. } else { 15.2 + g.stand as f32 * 1.1 }; self.want = (base * self.zoom).clamp(9., 27.);
+        let aspect = self.w / self.h; let base = if g.building { 17. } else { 15.2 + g.stand.min(3) as f32 * 1.1 }; self.want = (base * self.zoom).clamp(9., 27.);
         let (rx, bx) = ((YAW.cos(), -YAW.sin()), (YAW.sin(), YAW.cos()));
         let (tx, tz) = if g.building { (self.pan[0], self.pan[1]) } else { (look_x(g.player.x), g.player.z - 0.3) };
         let k = if self.snap { 1. } else { 1. - (-dt * 5.).exp() }; self.look[0] += (tx - self.look[0]) * k; self.look[1] += (tz - self.look[1]) * k; self.width += (self.want - self.width) * if self.snap { 1. } else { 1. - (-dt * 4.).exp() }; self.snap = false;
@@ -118,10 +118,12 @@ impl View {
     fn hen(&mut self, a: &Animal, t: f32) { let peck = if a.spd < 0.3 { ((t * 1.3 + a.ph * 0.2).sin() * 3. - 1.6).clamp(0., 1.) } else { 0. }; let b = Mat::at(a.x, 0.06 + (a.ph.sin().abs()) * 0.03 * a.spd, a.z).ry(a.yaw).su(0.92); let m = b.t(0., 0.02, 0.).rz(a.ph.sin() * 0.06 * a.spd).rx(peck * 0.35); self.put_in(1, CONTACT, &Mat::at(a.x, 0.018, a.z).su(0.65), W1, 0.); self.put(HEN_BODY, &m, W1, 0.); self.put(HEN_HEAD, &m.t(0., 0.5 - peck * 0.2, 0.17 + peck * 0.14 + (a.ph).sin() * 0.025 * a.spd).rx(peck * 1.1), W1, 0.); for s in [-1f32, 1.] { self.put(HEN_LEG, &b.t(s * 0.08, 0.17, 0.).rx(s * a.ph.sin() * 0.6 * a.spd), W1, 0.) } }
     fn sheep(&mut self, a: &Animal, t: f32) { let graze = if a.spd < 0.3 { ((t * 0.6 + a.ph * 0.1).sin() * 2.).clamp(0., 1.) } else { 0. }; let b = Mat::at(a.x, 0.03, a.z).ry(a.yaw); self.put_in(1, CONTACT, &b.t(0., -0.012, 0.).s(1., 1., 1.5), W1, 0.); self.put(SHEEP_BODY, &b.t(0., a.ph.sin().abs() * 0.02 * a.spd, 0.), W1, 0.); self.put(SHEEP_HEAD, &b.t(0., 0.8 - graze * 0.36, 0.36 + graze * 0.06).rx(graze * 0.65).ry((t * 0.7 + a.x).sin() * 0.14), W1, 0.);
         for (i, (x, z)) in [(-0.15, 0.24), (0.15, 0.24), (-0.15, -0.24), (0.15, -0.24)].iter().enumerate() { let q = if i == 0 || i == 3 { a.ph.sin() } else { -a.ph.sin() }; self.put(SHEEP_LEG, &b.t(*x, 0.38, *z).rx(q * 0.4 * a.spd), W1, 0.) } }
+    /// Reichweite beim Bauen.
+    fn ring(&mut self, x: f32, z: f32, r: f32, t: f32) { for i in 0..40 { let a = i as f32 * PI / 20. + t * 0.2; let m = Mat::at(x + a.cos() * r, 0.14, z + a.sin() * r).rx(-PI / 2.).su(3.); self.put(STAR, &m, W1, 0.) } }
     /// Vogelscheuche. Hängt sie schief, zeigt ein Pfeil darauf.
     fn scare(&mut self, x: f32, z: f32, s: f32, t: f32, w: Option<&Straw>) {
         let (tilt, shake) = w.map_or((0., 0.), |w| (w.tilt, w.shake)); let m = Mat::at(x, 0.02, z).ry(YAW * 0.6).rz(tilt * 0.95 + (t * 26.).sin() * 0.16 * shake + (t * 1.4 + x).sin() * 0.02).su(s * 1.25); self.put(SCARECROW, &m, W1, 0.);
-        if self.ghost_col.is_some() { for i in 0..40 { let a = i as f32 * PI / 20. + t * 0.2; let m = Mat::at(x + a.cos() * SCARE_R, 0.14, z + a.sin() * SCARE_R).rx(-PI / 2.).su(3.); self.put(STAR, &m, W1, 0.) } }
+        if self.ghost_col.is_some() { self.ring(x, z, SCARE_R, t) }
         if w.is_some_and(|w| w.left == 0) { let m = Mat::at(x, 1.9 + (t * 5.).sin().abs() * 0.3, z).ry(YAW).rx(-0.55).su(0.75); self.put(ARROW, &m, W1, 0.) }
     }
     fn cow(&mut self, a: &Animal, t: f32) { let graze = if a.spd < 0.3 { ((t * 0.5 + a.ph * 0.1).sin() * 2.).clamp(0., 1.) } else { 0. }; let b = Mat::at(a.x, 0.05, a.z).ry(a.yaw); self.put_in(1, CONTACT, &b.t(0., -0.032, 0.).s(1.4, 1., 2.3), W1, 0.); self.put(COW_BODY, &b.t(0., a.ph.sin().abs() * 0.015 * a.spd, 0.), W1, 0.); self.put(COW_HEAD, &b.t(0., 1.2 - graze * 0.45, 0.82 + graze * 0.14).rx(graze * 0.6 + 0.05).ry((t * 0.6 + a.x).sin() * 0.12), W1, 0.);
@@ -136,7 +138,7 @@ impl View {
         }
         for i in 0..n * 2 { let q = i as f32 * 0.5 + (t * 1.7) % 0.5 - 0.5; if q > n as f32 - 0.6 { continue } let (x, z, a) = belt_at(path, q); let m = Mat::at(x, 0.385, z).ry(a).su(g); self.put(CHEVRON, &m, W1, 0.) }
     }
-    fn thing(&mut self, k: u8, x: f32, z: f32, s: f32, t: f32) { if k == 1 { self.at(CRATE, x, 0.03, z, 0., s) } else { self.at(SPRINKLER, x, 0.03, z, 0., s); let a = t * 2.2 + x; self.at(SPR_HEAD, x, 0.75 * s, z, a, s); if self.ghost_col.is_none() { for i in 0..18 { let f = (t * 1.1 + i as f32 / 9.).fract(); let sd = if i < 9 { 0. } else { PI }; let q = a - f * 1.1 + sd; let r = 0.3 + f * 3.1; self.at(DROP, x + q.cos() * r, 0.8 + f * 1.5 - f * f * 2.25, z - q.sin() * r, 0., 1.15 - f * 0.4) } } } }
+    fn thing(&mut self, k: u8, x: f32, z: f32, s: f32, t: f32) { if k == 1 { self.at(CRATE, x, 0.03, z, 0., s) } else { self.at(SPRINKLER, x, 0.03, z, 0., s); let a = t * 2.2 + x; self.at(SPR_HEAD, x, 0.75 * s, z, a, s); if self.ghost_col.is_none() { for i in 0..18 { let f = (t * 1.1 + i as f32 / 9.).fract(); let sd = if i < 9 { 0. } else { PI }; let q = a - f * 1.1 + sd; let r = 0.3 + f * 3.1; self.at(DROP, x + q.cos() * r, 0.8 + f * 1.5 - f * f * 2.25, z - q.sin() * r, 0., 1.15 - f * 0.4) } } else { self.ring(x, z, WET_R, t) } } }
 
     pub fn frame(&mut self, g: &Game, dt: f32) {
         self.camera(g, dt); let t = g.t; let north = NORTH[g.zone as usize];
@@ -180,10 +182,11 @@ impl View {
             if d.kind == Kind::Bed { let n = (g.level[d.item as usize] / 25).min(7); for q in 0..n { let m = Mat::at(d.x + (q as f32 - (n - 1) as f32 / 2.) * 0.5, 0.42, d.z + d.d / 2. + 0.02).rx(-0.35).su(1.15); self.put(STAR, &m, W1, 0.) } }
         }
         // Verkaufsstand
-        self.at(STAND_MESH[g.stand as usize], 0., 0., COUNTER_Z, 0., pop(g.stand_pop)); let px = g.pallet_x(); self.at(PALLET, px, 0., 10.2, 0., 1.); let c = g.compost(); self.at(COMPOST, c.0, 0., c.1, 0.12, 1.);
+        self.at(STAND_MESH[g.stand as usize], 0., 0., COUNTER_Z, 0., if g.stand >= SHOP { 1. } else { pop(g.stand_pop) }); if g.stand >= SHOP { let (a, b) = SHOP_MESH[(g.stand - SHOP) as usize]; let k = pop(g.stand_pop); self.at(a, 0., 0., COUNTER_Z, 0., k); self.at(b, 0., 0., COUNTER_Z, 0., k) } let px = g.pallet_x(); self.at(PALLET, px, 0., 10.2, 0., 1.); let c = g.compost(); self.at(COMPOST, c.0, 0., c.1, 0.12, 1.);
         let n = (g.cash / g.note()).ceil().min(99.) as usize; for i in 0..n { let c = i % 9; self.at(BILL, px + (c % 3) as f32 * 0.54 - 0.54, 0.16 + (i / 9) as f32 * 0.088, 10.2 + (c / 3) as f32 * 0.33 - 0.33, if (i * 7) % 5 == 0 { 0.09 } else { -0.03 }, 1.) }
         let kinds = g.types().len(); for it in g.types() { let c = g.slot(it); let (gx, sc) = if kinds > 13 { (0.27, 0.5) } else if kinds > 9 { (0.36, 0.64) } else { (0.5, 0.8) }; let n = g.stock[it as usize].min(12) as usize; let h = ITEM[it as usize].h; for i in 0..n { let q = i % 4; self.at(ITEM[it as usize].mesh, c + ((q % 2) as f32 - 0.5) * gx, 0.98 + (i / 4) as f32 * h * 1.12 * sc, COUNTER_Z + (q / 2) as f32 * 0.5 - 0.25, (i as f32 * 1.7).sin() * 0.12, sc) } }
         if g.hired { self.at(HUT, -8.1, 0., 9.6, 0.15, 1.) } self.at(BARROW, 9.15, 0., 11., -0.9, 1.);
+        if let Some(d) = &g.driver { if g.truck_mode == T_DRIVER { self.person(d, t, true, 0.) } }
         if let Some(o) = &g.order { let dy = if o.phase == 1 { 0. } else { (t * 17.).sin() * 0.012 }; let m = Mat::at(o.x, dy, PARK.1); self.put(crate::mesh::VAN, &m, W1, 0.) }
         for b in &g.belts { self.belt(&b.path, pop(b.pop), t); for q in &b.items { if q.t < 0. && b.src.is_some() { continue } let (x, z, a) = belt_at(&b.path, q.t); self.at(ITEM[q.item as usize].mesh, x, 0.39, z, a, 0.85) }
             if b.src.is_some() { let (x, z) = (b.path[0].0 as f32, b.path[0].1 as f32); let side = { let s = &SITES[b.src.unwrap()]; if s.kind == Kind::Bed { let (dx, dz) = (s.x - x, s.z - z); let (ex, ez) = (dx.abs() - s.w / 2., dz.abs() - s.d / 2.); if ex > ez { (dx.signum() * 0.62, 0.) } else { (0., dz.signum() * 0.62) } } else { ((s.tray.0 as f32 - x) * 0.55, (s.tray.1 as f32 - z) * 0.55) } }; let q = (b.arm * PI).sin(); let home = (-side.0).atan2(-side.1); let yaw = home + angle(home, b.aim) * q; let m = Mat::at(x + side.0, 0.25, z + side.1).ry(yaw).su(pop(b.pop)); self.put(ARM_BASE, &m, W1, 0.); self.put(ARM_FORE, &m.t(0., 0.95, 0.12).rx(0.35 + q * 0.5), W1, 0.) } }
@@ -212,7 +215,7 @@ impl View {
         let m = self.vp; let (w, h) = (self.w, self.h); let proj = |p: P| { let c = |i: usize| m[i] * p[0] + m[4 + i] * p[1] + m[8 + i] * p[2] + m[12 + i]; let q = c(3); ((c(0) / q * 0.5 + 0.5) * w, (0.5 - c(1) / q * 0.5) * h) };
         for c in &g.cust { if c.front && c.n > 0 && !c.gone { l(1., proj([c.a.x, 1.92, c.a.z]), c.item as f32, c.n as f32, c.id as f32, if g.stock[c.item as usize] > 0 { 1. } else { 0. }) } }
         for f in &g.floats { l(2., proj([f.p[0], f.p[1] + f.t * 0.9, f.p[2]]), f.amount as f32, 0., f.id as f32, 1. - (f.t * 2. - 1.).max(0.)) }
-        if let Some(o) = g.order.as_ref().filter(|o| o.phase == 1 && !o.want.is_empty()) { let n = o.want.len() as f32; for (i, w) in o.want.iter().enumerate() { if w.2 < w.1 { let q = (i as f32 - (n - 1.) / 2.) * 2.2; l(4., proj([o.x - 0.2 + q * YAW.cos(), 2.3, PARK.1 - q * YAW.sin()]), w.0 as f32, (w.1 - w.2) as f32, 900000. + w.0 as f32, n) } }
+        if let Some(o) = g.order.as_ref().filter(|o| o.phase == 1 && !o.want.is_empty() && g.truck_mode == T_SELF) { let n = o.want.len() as f32; for (i, w) in o.want.iter().enumerate() { if w.2 < w.1 { let q = (i as f32 - (n - 1.) / 2.) * 2.2; l(4., proj([o.x - 0.2 + q * YAW.cos(), 2.3, PARK.1 - q * YAW.sin()]), w.0 as f32, (w.1 - w.2) as f32, 900000. + w.0 as f32, n) } }
             l(5., proj([o.x - 0.2, 3.7, PARK.1]), o.pay as f32 * if o.left > 0. { 2. } else { 1. }, 0., g.fame as f32 * 2. + if o.left > 0. { 1. } else { 0. }, 1.) }
         // Was einer Maschine fehlt, zeigt sie, wenn man in der Nähe ist
         for (i, (d, s)) in SITES.iter().zip(&g.sites).enumerate() { if s.open && s.out < 12 && (g.player.x - d.tin.0 as f32).hypot(g.player.z - d.tin.1 as f32) < 7. { let n = d.recipe.len() as f32; for (q, r) in d.recipe.iter().enumerate() { if s.inp[q] < r.1 { l(4., proj([d.tin.0 as f32 + (q as f32 - (n - 1.) / 2.) * 2., 0.9, d.tin.1 as f32]), r.0 as f32, (r.1 - s.inp[q]) as f32, 800000. + (i * 4 + q) as f32, 1.) } } } }
@@ -221,7 +224,7 @@ impl View {
             if let Some(p) = g.sites.iter().flat_map(|s| s.plants.iter()).filter(|p| p.gold).min_by(|a, b| ((a.x - g.player.x).hypot(a.z - g.player.z)).total_cmp(&(b.x - g.player.x).hypot(b.z - g.player.z))) { far.push((3., p.x, p.z)) }
             for (k, x, z) in far { let (px, py) = proj([x, 0.6, z]); let (x0, x1, y0, y1) = (52., w - 52., 150., h - 150.); if px > 0. && px < w && py > 40. && py < h - 40. { continue } let (cx, cy) = (w / 2., h / 2.); let (dx, dy) = (px - cx, py - cy); let q = ((if dx > 0. { x1 - cx } else { x0 - cx }) / if dx.abs() < 1. { 1. } else { dx }).abs().min(((if dy > 0. { y1 - cy } else { y0 - cy }) / if dy.abs() < 1. { 1. } else { dy }).abs()); l(6., (cx + dx * q, cy + dy * q), k, dy.atan2(dx), k, 1.) } }
         for (i, u) in UNLOCKS.iter().enumerate() { if g.available(i) && !g.building { let q = g.paid[i] / u.price as f32; self.decals.extend([u.x, u.z, u.w, u.d, i as f32, q, (u.price as f32 - g.paid[i]).ceil(), 0.]) } }
-        if g.truck && !g.building { self.decals.extend([DOCK.0, DOCK.1, 2.4, 2., TRUCK_PLOT as f32, 0., -1., 0.]) }
+        if g.truck && g.truck_mode == T_SELF && !g.building { self.decals.extend([DOCK.0, DOCK.1, 2.4, 2., TRUCK_PLOT as f32, 0., -1., 0.]) }
     }
 
     /// Bodenkarte: R Hof, G Weg, B gesperrt fürs Bauen, A Schatten am Fuss von Gebäuden. R und G sind Abstände (128 = Rand).

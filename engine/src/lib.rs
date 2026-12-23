@@ -52,6 +52,19 @@ api! {
     fn give_up() -> u32 { app().g.give_up() as u32 }
     /// Einen der drei Vorteile nehmen.
     fn choose(k: usize) -> u32 { app().g.choose(k) as u32 }
+    /// Lieferwagen: 0 noch keiner, sonst 1 selbst, 2 Fahrer, 3 abbestellt.
+    fn truck_mode() -> u32 { let g = &app().g; if g.truck { 1 + g.truck_mode as u32 } else { 0 } }
+    fn set_truck(m: u32) { app().g.set_truck(m as u8) }
+    /// Kosten für den Fahrer, 0 wenn er schon da ist.
+    fn driver_cost() -> u32 { if app().g.driver.is_some() { 0 } else { DRIVER_COST } }
+    fn driver_load() -> u32 { app().g.driver_load() }
+    fn hire_driver() -> u32 { let c = driver_cost(); let g = &mut app().g; if c == 0 || !g.truck || g.money < c as f64 { return 0 } g.money -= c as f64; g.hire_driver(); g.set_truck(T_DRIVER); g.events.push(EV_UNLOCK); 1 }
+    /// Laden: Ausbaustufe (0 noch kein Laden), Einrichtungsstufe, Kosten der nächsten, Zuschlag in Prozent.
+    fn shop_stage() -> u32 { app().g.stand.saturating_sub(SHOP - 1) as u32 }
+    fn shop_level() -> u32 { app().g.shop }
+    fn shop_price() -> f64 { let g = &app().g; if g.stand < SHOP || g.shop >= SHOP_MAX { 0. } else { shop_cost(g.shop) } }
+    fn shop_bonus() -> f64 { (app().g.shop_bonus() - 1.) * 100. }
+    fn shop_up() -> u32 { let c = shop_price(); let g = &mut app().g; if c == 0. || g.money < c { return 0 } g.money -= c; g.shop += 1; g.events.push(EV_BUILD); let w = g.stand_w(); g.burst(0., COUNTER_Z, w, 12); 1 }
     /// Nächste Meldung [Nummer, a, b] oder 0.
     fn news() -> *const f32 { let a = app(); if a.g.fun.news.is_empty() { return std::ptr::null() } a.news = a.g.fun.news.remove(0); a.news.as_ptr() }
     /// Zustand der Herausforderungen: [Schwungstufe, Restzeit 0..1, Weg zur nächsten Stufe 0..1, Sterne, nötig, Rang, offene Wahl, 3 Vorteile, 12 Vorteilsstufen (10..22), 3 Ziele je [Art, Ware, Stand, Ziel, Sterne] (22..37), Runde [Zustand 0/1/2, Bogen, Bögen, Zeit, Sollzeit] (37..42), Auftrag [aktiv, Rest, Eilzeit, Ruf, Sorten, 4x(Ware, gewünscht, geladen)] (42..59), Angebote (59), je [Ruf, Eilzeit, Sorten, 4x(Ware, Menge)] (60..93)]
@@ -59,7 +72,7 @@ api! {
         let a = app(); let g = &a.g; let f = &g.fun; let s = f.stage as usize; let mut h = vec![s as f32, (f.hold / g.hold_max()).clamp(0., 1.), ((f.swing - SWING[s]) / (SWING[s + 1] - SWING[s])).clamp(0., 1.), f.stars as f32, g.rank_need() as f32, f.rank as f32, f.picks as f32]; h.extend(f.pick.map(|x| x as f32)); h.extend(f.perks.map(|x| x as f32));
         for i in 0..3 { let q = f.goals.get(i); h.extend(q.map_or([-1.; 5], |q| [q.kind as f32, q.item as f32, q.have as f32, q.need as f32, q.stars as f32])) }
         h.extend(f.run.as_ref().map_or([0.; 5], |r| [if r.i == 0 { 1. } else { 2. }, r.i as f32, r.arch.len() as f32, r.t, r.par]));
-        let o = g.order.as_ref().filter(|o| o.phase == 1 && !o.want.is_empty()); h.extend(o.map_or([0.; 5], |o| [1., o.left, o.time, o.fame as f32, o.want.len() as f32])); for i in 0..4 { h.extend(o.and_then(|o| o.want.get(i)).map_or([-1.; 3], |w| [w.0 as f32, w.1 as f32, w.2 as f32])) }
+        let o = g.order.as_ref().filter(|o| o.phase == 1 && !o.want.is_empty() && g.truck_mode == T_SELF); h.extend(o.map_or([0.; 5], |o| [1., o.left, o.time, o.fame as f32, o.want.len() as f32])); for i in 0..4 { h.extend(o.and_then(|o| o.want.get(i)).map_or([-1.; 3], |w| [w.0 as f32, w.1 as f32, w.2 as f32])) }
         h.push(f.offers.len() as f32); for k in 0..3 { let o = f.offers.get(k); h.extend(o.map_or([0.; 3], |o| [o.fame as f32, o.time, o.want.len() as f32])); for i in 0..4 { h.extend(o.and_then(|o| o.want.get(i)).map_or([-1.; 2], |w| [w.0 as f32, w.1 as f32])) } } a.fun = h; a.fun.as_ptr()
     }
     fn gear_cost(k: usize) -> u32 { let l = app().g.gear[k] as usize; GEAR_COST[k].get(l).copied().unwrap_or(0) }
@@ -84,7 +97,7 @@ api! {
     fn tool_cost(k: u32) -> u32 { let g = &app().g; if k as u8 == SCARE && !g.scare_open() { 0 } else { g.tool_cost(k as u8) } }
     /// Nur für Tests: Anzahl Vogelscheuchen und wie viele davon schief hängen.
     fn scares() -> u32 { let g = &app().g; g.straw.len() as u32 * 100 + g.straw.iter().filter(|s| s.left == 0).count() as u32 }
-    /// 0 leer, 1 baubar, 2 kein Platz, 3 zu teuer, 4 Strecke zu kurz, 5 abreissbar, 6 nichts da, 7 genug Vogelscheuchen
+    /// 0 leer, 1 baubar, 2 kein Platz, 3 zu teuer, 4 Strecke zu kurz, 5 abreissbar, 6 nichts da, 7 Höchstzahl erreicht
     fn build_state() -> u32 { state(app()) }
     /// Wohin führt die geplante Strecke? Bit 1: Anfang an einer Quelle, Bit 2: Ende an einem Ziel.
     fn build_ends() -> u32 { let a = app(); if a.tool != 0 || a.plan.is_empty() { return 0 } let p = a.plan.clone(); a.g.add_belt(p, true); let b = a.g.belts.last().unwrap(); let r = b.src.is_some() as u32 | ((b.sink != Sink::Open) as u32) << 1; a.g.belts.pop(); a.g.relink(); r }
@@ -102,7 +115,7 @@ api! {
 }
 fn state(a: &App) -> u32 {
     if a.plan.is_empty() { return 0 } if a.tool > SCARE { let c = a.plan[0]; return if a.g.on_belt(c.0, c.1) || a.g.things.iter().any(|t| (t.0.x, t.0.z) == c) { 5 } else { 6 } }
-    if a.tool == SCARE && a.g.scares() >= SCARE_MAX { 7 } else if a.plan.iter().any(|c| !a.g.free_cell(c.0, c.1)) { 2 } else if a.tool == 0 && a.plan.len() < 2 { 4 } else if a.g.money < a.plan.len() as f64 * a.g.tool_cost(a.tool) as f64 { 3 } else { 1 }
+    if a.g.tool_max(a.tool) { 7 } else if a.plan.iter().any(|c| !a.g.free_cell(c.0, c.1)) { 2 } else if a.tool == 0 && a.plan.len() < 2 { 4 } else if a.g.money < a.plan.len() as f64 * a.g.tool_cost(a.tool) as f64 { 3 } else { 1 }
 }
 fn touch(a: &mut App, c: (i32, i32), first: bool) {
     if a.tool != 0 { a.plan = vec![c]; return }

@@ -42,7 +42,7 @@ pub const MILL: usize = 7;
 #[derive(Clone, Copy, PartialEq)]
 pub enum Gives { Site(usize), Helper, Cashier, Stand(u8), Zone(u8), Truck, Side(usize) }
 pub struct Unlock { pub price: u32, pub x: f32, pub z: f32, pub w: f32, pub d: f32, pub gives: Gives, pub needs: &'static [usize] }
-pub const UNLOCKS: [Unlock; 31] = [
+pub const UNLOCKS: [Unlock; 34] = [
     Unlock { price: 0, x: -5.6, z: 5., w: 5.2, d: 3.8, gives: Gives::Site(0), needs: &[] },
     Unlock { price: 40, x: 5.6, z: 5., w: 5.2, d: 3.8, gives: Gives::Site(1), needs: &[] },
     Unlock { price: 110, x: -8., z: 9.6, w: 2.2, d: 2.2, gives: Gives::Helper, needs: &[1] },
@@ -64,7 +64,7 @@ pub const UNLOCKS: [Unlock; 31] = [
     Unlock { price: 400000, x: 0., z: -25., w: 3.6, d: 1.9, gives: Gives::Zone(4), needs: &[15, 16] },
     Unlock { price: 1000000, x: -6., z: -30.4, w: 5., d: 4., gives: Gives::Site(10), needs: &[18] },
     Unlock { price: 2500000, x: 5.6, z: -30., w: 5.2, d: 3.8, gives: Gives::Site(11), needs: &[18] },
-    Unlock { price: 6000000, x: -7.9, z: 12.2, w: 2.2, d: 2.2, gives: Gives::Stand(3), needs: &[10, 19] },
+    Unlock { price: 40000, x: -7.9, z: 12.2, w: 2.2, d: 2.2, gives: Gives::Stand(3), needs: &[10, 11] },
     Unlock { price: 14000000, x: 0., z: -32.4, w: 3.6, d: 1.9, gives: Gives::Zone(5), needs: &[19, 20] },
     Unlock { price: 80000000, x: 6., z: -37.9, w: 5., d: 4., gives: Gives::Site(12), needs: &[22] },
     Unlock { price: 35000000, x: -5.9, z: -37.9, w: 6., d: 4.8, gives: Gives::Site(13), needs: &[22] },
@@ -74,6 +74,10 @@ pub const UNLOCKS: [Unlock; 31] = [
     Unlock { price: 120000000, x: -1.5, z: LANE, w: 2.8, d: 1.9, gives: Gives::Side(1), needs: &[22] },
     Unlock { price: 250000000, x: -14., z: 5., w: 5.2, d: 3.8, gives: Gives::Site(16), needs: &[28] },
     Unlock { price: 600000000, x: -14., z: -1.9, w: 5., d: 4., gives: Gives::Site(17), needs: &[29] },
+    // Hofladen, Markthalle, Feinkosthaus
+    Unlock { price: 250000, x: -7.9, z: 12.2, w: 2.2, d: 2.2, gives: Gives::Stand(4), needs: &[21] },
+    Unlock { price: 12000000, x: -7.9, z: 12.2, w: 2.2, d: 2.2, gives: Gives::Stand(5), needs: &[31, 18] },
+    Unlock { price: 900000000, x: -7.9, z: 12.2, w: 2.2, d: 2.2, gives: Gives::Stand(6), needs: &[32, 22] },
 ];
 /// Nördliche Grenze des Hofs je Zone.
 pub const NORTH: [f32; 6] = [-4.6, -11.4, -20., -26.4, -33.8, -41.6];
@@ -83,15 +87,24 @@ pub const LANE: f32 = 2.3; pub const SIDE_X: (f32, f32) = (9.7, 21.7); pub const
 pub const SIDE: [f32; 2] = [1., -1.];
 /// Mitte von Teich und Eiche, Abstand für die Spielfigur.
 pub const DECO: [(f32, f32, f32); 2] = [(19., 1.8, 1.9), (-19., 1.2, 0.75)];
-pub const STAND_W: [f32; 4] = [5., 6.6, 8.4, 10.];
-pub const STAND_MESH: [usize; 4] = [STAND_S, STAND_M, STAND_L, STAND_XL];
-pub const SPOTS: [&[f32]; 4] = [&[0.], &[-1.6, 1.6], &[-3., -1., 1., 3.], &[-4., -2., 0., 2., 4.]];
+pub const STAND_W: [f32; 7] = [5., 6.6, 8.4, 10., 10., 10., 10.];
+pub const STAND_MESH: [usize; 7] = [STAND_S, STAND_M, STAND_L, STAND_XL, STAND_XL, STAND_XL, STAND_XL];
+/// Ab Stufe 4 ist der Stand ein Laden: Gebäude und Glas.
+pub const SHOP: u8 = 4; pub const SHOP_MESH: [(usize, usize); 3] = [(SHOP_1, SHOP_1_GLASS), (SHOP_2, SHOP_2_GLASS), (SHOP_3, SHOP_3_GLASS)];
+/// Laden einrichten: endlose Stufen, jede bringt 5 % auf alles.
+pub fn shop_cost(l: u32) -> f64 { let c = 100000. * 1.9f64.powi(l as i32); let r = 10f64.powf(c.log10().floor() - 1.); (c / r).round() * r }
+pub const SHOP_MAX: u32 = 400;
+pub const SPOTS: [&[f32]; 7] = [&[0.], &[-1.6, 1.6], &[-3., -1., 1., 3.], &[-4., -2., 0., 2., 4.], &[-4.25, -2.55, -0.85, 0.85, 2.55, 4.25], &[-4.35, -2.9, -1.45, 0., 1.45, 2.9, 4.35], &[-4.4, -3.15, -1.9, -0.63, 0.63, 1.9, 3.15, 4.4]];
 pub const COUNTER_Z: f32 = 10.1;
 
 pub const GEAR_COST: [[u32; 5]; 3] = [[30, 140, 600, 2600, 12000], [45, 220, 900, 4000, 18000], [40, 190, 800, 3500, 15000]];
 pub const TOOL_COST: [u32; 3] = [15, 150, 90]; // Fliessband je Feld, Lagerkiste, Regner
-/// Vogelscheuche: so weit wirkt sie, so viele Krähen erschreckt sie, bevor sie schief hängt.
-pub const SCARE: u8 = 3; pub const SCARE_R: f32 = 4.5; pub const SCARE_N: u8 = 3; pub const SCARE_MAX: usize = 10;
+/// Vogelscheuche: so weit wirkt sie, so viele Krähen erschreckt sie, bevor sie schief hängt, so lange ruht sie dann.
+pub const SCARE: u8 = 3; pub const SCARE_R: f32 = 4.5; pub const SCARE_N: u8 = 8; pub const SCARE_REST: f32 = 45.; pub const SCARE_MAX: usize = 10;
+/// Lagerkiste: mehr Platz am Stand, und Kunden kaufen je Kiste 10 % mehr.
+pub const CRATE_K: u8 = 1; pub const CRATE_MAX: usize = 20;
+/// Reichweite eines Regners.
+pub const WET_R: f32 = 3.75;
 pub const HELPER_COST: [u32; 18] = [90, 300, 900, 2500, 6000, 14000, 32000, 75000, 170000, 400000, 900000, 2000000, 5000000, 12000000, 40000000, 120000000, 300000000, 700000000];
 pub const TRAIN_COST: [u32; 4] = [150, 900, 6000, 45000];
 
@@ -104,3 +117,5 @@ pub const MAX_LEVEL: u32 = 3000;
 /// Lieferwagen: Halteplatz auf der Strasse und Ladeplatz davor.
 pub const PARK: (f32, f32) = (6.4, 16.95); pub const DOCK: (f32, f32) = (7.3, 12.4);
 pub const TRUCK_PLOT: usize = 17;
+/// Wer den Lieferwagen belädt: die Spielfigur, ein Fahrer oder niemand.
+pub const T_SELF: u8 = 0; pub const T_DRIVER: u8 = 1; pub const T_OFF: u8 = 2; pub const DRIVER_COST: u32 = 4000;

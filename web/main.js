@@ -16,7 +16,7 @@ const NAMES = ['Tulpen', 'Sonnenblumen', 'Weizen', 'Tomaten', 'Lavendel', 'Kürb
 const SITES = [['Tulpen', 'I_TULIP'], ['Sonnenblumen', 'I_SUN'], ['Weizen', 'I_WHEAT'], ['Tomaten', 'I_TOMATO'], ['Hühner', 'hen'], ['Lavendel', 'I_LAV'], ['Kühe', 'cow'], ['Mühle', 'mill'], ['Kürbisse', 'I_PUMPKIN'], ['Weizen hinten', 'I_WHEAT'], ['Bäckerei', 'BAKERY'], ['Äpfel', 'tree'], ['Konditorei', 'PATISSERIE'], ['Bienen', 'HIVE'], ['Erdbeeren', 'I_STRAW'], ['Schafe', 'sheep'], ['Trauben', 'I_GRAPE'], ['Kelterei', 'PRESS']];
 /** Ware je Standort. */
 const SITE_ITEM = [0, 1, 2, 3, 6, 4, 7, 8, 5, 2, 9, 10, 12, 11, 13, 14, 15, 16];
-const PLOTS = [null, [1], ['Helfer', 'helper'], [2], ['Kassier', 'REGISTER'], ['Grösserer Stand', 'STAND_S'], [3], ['Mehr Land', 'K_FIELD'], [4], [5], ['Noch grösser', 'STAND_S'], ['Mehr Land', 'K_FIELD'], [6], [7], ['Mehr Land', 'K_FIELD'], [8], [9], ['Lieferwagen', 'VAN'], ['Mehr Land', 'K_FIELD'], [10], [11], ['Riesiger Stand', 'STAND_S'], ['Mehr Land', 'K_FIELD'], [12], [13], ['Wiese rechts', 'K_FIELD'], [14], [15], ['Weinhang links', 'K_FIELD'], [16], [17]].map(p => p && (p.length === 1 ? SITES[p[0]] : p));
+const PLOTS = [null, [1], ['Helfer', 'helper'], [2], ['Kassier', 'REGISTER'], ['Grösserer Stand', 'STAND_S'], [3], ['Mehr Land', 'K_FIELD'], [4], [5], ['Noch grösser', 'STAND_S'], ['Mehr Land', 'K_FIELD'], [6], [7], ['Mehr Land', 'K_FIELD'], [8], [9], ['Lieferwagen', 'VAN'], ['Mehr Land', 'K_FIELD'], [10], [11], ['Riesiger Stand', 'STAND_S'], ['Mehr Land', 'K_FIELD'], [12], [13], ['Wiese rechts', 'K_FIELD'], [14], [15], ['Weinhang links', 'K_FIELD'], [16], [17], ['Hofladen', 'SHOP_1'], ['Markthalle', 'SHOP_2'], ['Feinkosthaus', 'SHOP_3']].map(p => p && (p.length === 1 ? SITES[p[0]] : p));
 const HINTS = ['', 'Lauf durch die Blumen. Geerntet wird von selbst.', 'Bring die Ernte hinter die Theke.', 'Hol dir das Geld neben der Theke.', 'Bleib auf dem markierten Feld stehen, um es zu kaufen.', 'Sammle, was über dem Wagen steht, und bring es zum Ladeplatz.', 'Der Lieferwagen ist da. Tippe unten auf einen Auftrag.'];
 const GEAR = [['Korb', 'K_BASKET', v => `Platz für ${v} Waren`], ['Sichel', 'K_SICKLE', v => `Erntet ${v.toFixed(1).replace('.', ',')} m weit`], ['Stiefel', 'K_BOOTS', v => `Tempo ${Math.round(v)} %`]];
 const TOOLS = [['Fliessband', 'belt', 15], ['Lagerkiste', 'CRATE', 150], ['Regner', 'sprinkler', 90], ['Vogel\u00ADscheuche', 'SCARECROW', 0], ['Abreissen', 'K_TRASH', null]];
@@ -78,7 +78,13 @@ function drawPlot(i, price) {
 
 /* ---- Anzeige ---- */
 let quality = 1, building = false, zoom = 1, hudKey = '', hud = {};
-function size() { const w = stage.clientWidth, h = stage.clientHeight, d = Math.min(devicePixelRatio || 1, 2) * quality; canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); W.resize(w, h); }
+const APPLE = (u => /iPad|iPhone/.test(u) || /Macintosh/.test(u) && navigator.maxTouchPoints > 1)(navigator.userAgent), app = () => matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches || !!navigator.standalone;
+/** Auf dem Home-Bildschirm meldet iPadOS die Höhe ohne Statusleiste. Das Spielfeld reicht trotzdem bis zum Rand, die Bedienung bleibt, wo sie war. */
+function fit() {
+  const tall = matchMedia('(orientation:portrait)').matches, sw = tall ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height), sh = tall ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height), gap = sh - innerHeight;
+  const on = (APPLE && app() || window.__fit) && innerWidth === sw && gap > 0 && gap <= 60; const k = on ? gap + 'px' : '0px'; if (stage.style.getPropertyValue('--gap') === k) return; stage.style.setProperty('--gap', k);
+}
+function size() { fit(); const w = stage.clientWidth, h = stage.clientHeight, d = Math.min(devicePixelRatio || 1, 2) * quality; canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); W.resize(w, h); }
 new ResizeObserver(size).observe(stage); size();
 const readHud = () => { const h = f32(W.hud(), 98); return { n: h[0], cap: h[1], hint: h[2], stockCap: h[3], helpers: h[4], hired: h[5] > 0, gear: [h[6], h[7], h[8]], help: Array.from({ length: 18 }, (_, i) => [h[9 + i * 2], h[10 + i * 2]]), open: Array.from({ length: 18 }, (_, i) => h[45 + i] > 0), stock: Array.from({ length: 17 }, (_, i) => h[63 + i]), level: Array.from({ length: 17 }, (_, i) => h[80 + i]), fame: h[97] }; };
 function showHud() {
@@ -105,23 +111,35 @@ document.querySelectorAll('.close').forEach(b => b.onclick = () => sheet(null));
 let sheetKey = '';
 function refreshSheet() {
   const m = W.money(); if (openSheet === 'gear') {
-    const h = GEAR.map(([n, k, f], i) => { const l = hud.gear[i], c = W.gear_cost(i); return `<div class="row"><img src="${src(k)}" alt=""><div><b>${n}, Stufe ${l + 1}</b><small>${f(W.gear_value(i, l))}${c ? `<br>Nächste Stufe: ${f(W.gear_value(i, l + 1))}` : ''}</small></div><button class="act${c ? ' price' : ''}" data-g="${i}" aria-label="${c ? n + ' verbessern für ' + num(c) : n + ' fertig'}" ${!c || c > m ? 'disabled' : ''}>${c ? num(c) : 'Fertig'}</button></div>`; }).join(''); if (h !== sheetKey) $('gearRows').innerHTML = sheetKey = h;
+    const h = GEAR.map(([n, k, f], i) => { const l = hud.gear[i], c = W.gear_cost(i); return `<div class="row"><img src="${src(k)}" alt=""><div><b>${n}, Stufe ${l + 1}</b><small>${f(W.gear_value(i, l))}${c ? `<br>Nächste Stufe: ${f(W.gear_value(i, l + 1))}` : ''}</small></div><button class="act${c ? ' price' : ''}" data-g="${i}" aria-label="${c ? n + ' verbessern für ' + num(c) : n + ' fertig'}" ${!c || c > m ? 'disabled' : ''}>${c ? num(c) : 'Fertig'}</button></div>`; }).join('') + shopRow(m); if (h !== sheetKey) $('gearRows').innerHTML = sheetKey = h;
   } else if (openSheet === 'sorts') {
     $('fame').textContent = hud.fame ? `Ruf ${num(hud.fame)}: alles bringt ${num(W.fame_bonus() * 100)} % mehr. Jeder Auftrag am Lieferwagen steigert ihn, Eilaufträge doppelt.` : 'Veredelte Sorten bringen mehr Geld. Jede 25. Stufe verdoppelt den Preis.';
     const own = NAMES.map((n, i) => [n, i]).filter(([, i]) => SITE_ITEM.some((it, s) => it === i && hud.open[s])).reverse();
     const h = own.map(([n, i]) => { const l = hud.level[i], c = W.level_price(i), left = 25 - l % 25; return `<div class="row"><img src="${src(ITEMS[i])}" alt=""><div><b>${n}, Stufe ${l + 1}</b><small>${num(W.item_price(i, 0))} pro Stück, danach ${num(W.item_price(i, 1))}<br>${left === 1 ? 'Nächste Stufe verdoppelt den Preis' : `Preis verdoppelt sich in ${left} Stufen`}</small><i class="bar"><i style="width:${(l % 25) * 4}%"></i></i></div><button class="act price" data-l="${i}" aria-label="${n} veredeln für ${num(c)}" ${!c || c > m ? 'disabled' : ''}>${c ? num(c) : 'Fertig'}</button></div>`; }).join(''); if (h !== sheetKey) { const t = $('sortRows').scrollTop; $('sortRows').innerHTML = sheetKey = h; $('sortRows').scrollTop = t; }
   } else if (openSheet === 'help') {
     const c = W.helper_cost(); $('hire').hidden = !c; $('hire').disabled = c > m; $('hire').textContent = `Einstellen ${num(c)}`; $('hire').classList.add('price');
-    const h = Array.from({ length: hud.helpers }, (_, i) => { const [job, lv] = hud.help[i], t = W.train_cost(i); const jobs = SITES.map(([n, k], j) => hud.open[j] ? `<button data-h="${i}" data-j="${j}" aria-pressed="${job === j}" aria-label="${n}"><img src="${src(k)}" alt=""></button>` : '').join(''); return `<div class="row"><img src="${src('helper')}" alt=""><div><b>${SITES[job] ? SITES[job][0] : 'Macht Pause'}, Stufe ${lv + 1}</b><div class="jobs">${jobs}<button data-h="${i}" data-j="255" aria-pressed="${job === 255}">Pause</button></div></div><button class="act${t ? ' price' : ''}" data-t="${i}" ${!t || t > m ? 'disabled' : ''}>${t ? 'Schulen ' + num(t) : 'Profi'}</button></div>`; }).join(''); if (h !== sheetKey) $('helpRows').innerHTML = sheetKey = h;
+    const h = Array.from({ length: hud.helpers }, (_, i) => { const [job, lv] = hud.help[i], t = W.train_cost(i); const jobs = SITES.map(([n, k], j) => hud.open[j] ? `<button data-h="${i}" data-j="${j}" aria-pressed="${job === j}" aria-label="${n}"><img src="${src(k)}" alt=""></button>` : '').join(''); return `<div class="row"><img src="${src('helper')}" alt=""><div><b>${SITES[job] ? SITES[job][0] : 'Macht Pause'}, Stufe ${lv + 1}</b><div class="jobs">${jobs}<button data-h="${i}" data-j="255" aria-pressed="${job === 255}">Pause</button></div></div><button class="act${t ? ' price' : ''}" data-t="${i}" ${!t || t > m ? 'disabled' : ''}>${t ? 'Schulen ' + num(t) : 'Profi'}</button></div>`; }).join(''), t = truckRow(m) + h; if (t !== sheetKey) $('helpRows').innerHTML = sheetKey = t;
   }
 }
+/** Laden im Ausrüstungsblatt: endlos einrichten. */
+const SHOPS = ['', 'Hofladen', 'Markthalle', 'Feinkosthaus'];
+function shopRow(m) {
+  const k = W.shop_stage(); if (!k) return ''; const c = W.shop_price();
+  return `<div class="row"><img src="${src('SHOP_' + k)}" alt=""><div><b>${SHOPS[k]}, Einrichtung Stufe ${W.shop_level() + 1}</b><small>Alles bringt ${num(W.shop_bonus())} % mehr. Jede Stufe legt 5 % dazu.</small></div><button class="act${c ? ' price' : ''}" data-shop="1" aria-label="Laden einrichten für ${num(c)}" ${!c || c > m ? 'disabled' : ''}>${c ? num(c) : 'Fertig'}</button></div>`;
+}
+/** Wer belädt den Lieferwagen? */
+function truckRow(m) {
+  const k = W.truck_mode(); if (!k) return ''; const c = W.driver_cost();
+  const text = k === 1 ? 'Du nimmst Aufträge an und belädst ihn selbst. Das zahlt am besten.' : k === 2 ? `Der Fahrer holt bis zu ${W.driver_load()} Waren vom Stand und verkauft sie für 15 % mehr. Lagerkisten vergrössern die Ladung.` : 'Der Lieferwagen kommt nicht mehr.';
+  const b = (v, t, off = false) => `<button data-truck="${v}" aria-pressed="${k === v}" ${off ? 'disabled' : ''}>${t}</button>`;
+  return `<div class="row"><img src="${src('VAN')}" alt=""><div><b>Lieferwagen</b><small>${text}</small><div class="jobs">${b(1, 'Selbst')}${b(2, c ? `Fahrer ${num(c)}` : 'Fahrer', c > m)}${b(3, 'Aus')}</div></div></div>`;
+}
 const act = f => { f(); hud = readHud(); hudKey = ''; if (openSheet) refreshSheet(); save(); };
-$('gearRows').onclick = e => { const b = e.target.closest('[data-g]'); if (b) act(() => W.buy_gear(+b.dataset.g)); };
+$('gearRows').onclick = e => { const b = e.target.closest('[data-g]'); if (b) act(() => W.buy_gear(+b.dataset.g)); if (e.target.closest('[data-shop]')) act(() => W.shop_up()); };
 $('sortRows').onclick = e => { const b = e.target.closest('[data-l]'); if (b) act(() => W.level_up(+b.dataset.l)); };
 $('hire').onclick = () => act(() => W.hire());
-$('helpRows').onclick = e => { const t = e.target.closest('[data-t]'), j = e.target.closest('[data-j]'); if (t) act(() => W.train(+t.dataset.t)); if (j) act(() => W.assign(+j.dataset.h, +j.dataset.j)); };
+$('helpRows').onclick = e => { const t = e.target.closest('[data-t]'), j = e.target.closest('[data-j]'), v = e.target.closest('[data-truck]'); if (v) act(() => +v.dataset.truck === 2 && W.driver_cost() ? W.hire_driver() : W.set_truck(v.dataset.truck - 1)); if (t) act(() => W.train(+t.dataset.t)); if (j) act(() => W.assign(+j.dataset.h, +j.dataset.j)); };
 let fps = 0, wipe = false, older = null, note = '';
-const APPLE = (u => /iPad|iPhone/.test(u) || /Macintosh/.test(u) && navigator.maxTouchPoints > 1)(navigator.userAgent), app = () => matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches || !!navigator.standalone;
 const DAY = 864e5, lastFile = () => { try { return +localStorage.getItem('gaertnerei-sicherung') || 0; } catch { return 0; } };
 const date = t => new Date(t).toLocaleDateString('de-CH', { day: 'numeric', month: 'long' }), clock = t => new Date(t).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' });
 const span = t => { const h = Math.floor(t / 3600); return `${h ? h + ' Std. ' : ''}${Math.floor(t / 60) % 60} Min.`; };
@@ -164,11 +182,11 @@ $('file').onchange = async e => { const f = e.target.files[0]; e.target.value = 
 try { sound.on = localStorage.getItem('gaertnerei-ton') !== '0'; } catch {}
 
 /* ---- Baumodus ---- */
-const SCARE = 3, WRECK = 4; let tool = 0; $('tools').innerHTML = TOOLS.map(([n, k, c], i) => `<button class="tool" data-t="${i}" aria-pressed="${!i}"><img src="${src(k)}" alt="">${n}<small>${c ? num(c) : 'Geld zurück'}</small></button>`).join('');
+const SCARE = 3, WRECK = 4, INFO = ['', 'Jede Kiste: Platz für 12 Waren mehr je Sorte, Kunden kaufen 10 % mehr, der Fahrer lädt drei mehr.', 'Im Ring wächst alles 60 % schneller.', 'Im Ring verscheucht sie acht Krähen, dann ruht sie 45 Sekunden. Läufst du vorbei, steht sie sofort wieder.']; let tool = 0; $('tools').innerHTML = TOOLS.map(([n, k, c], i) => `<button class="tool" data-t="${i}" aria-pressed="${!i}"><img src="${src(k)}" alt="">${n}<small>${c ? num(c) : 'Geld zurück'}</small></button>`).join('');
 function setBuild(on) { building = on; W.build_mode(+on); $('build').classList.toggle('open', on); hudKey = ''; if (on) buildInfo(); else save(); }
 function buildInfo() {
-  const s = W.build_state(), sc = W.tool_cost(SCARE), sb = $('tools').children[SCARE]; sb.hidden = !sc; sb.lastElementChild.textContent = num(sc); const c = W.build_cost(), n = W.build_len(), ends = tool === 0 && s === 1 ? W.build_ends() : 3;
-  $('cost').textContent = s === 0 ? ['Zieh mit dem Finger eine Strecke vom Beet zur Theke. Zwei Finger verschieben die Ansicht.', 'Tippe auf ein freies Feld. Jede Kiste schafft Platz für 12 weitere Waren pro Sorte.', 'Tippe auf ein freies Feld. In der Nähe wächst alles schneller.', 'Tippe auf ein freies Feld neben einem Beet. Sie verscheucht drei Krähen, danach musst du sie im Vorbeigehen aufrichten.', 'Tippe auf das, was weg soll.'][tool] : s === 2 ? 'Hier ist kein Platz.' : s === 3 ? `Kostet ${num(c)}. Dafür fehlt noch Geld.` : s === 4 ? 'Zieh weiter, um die Strecke zu legen.' : s === 5 ? 'Abreissen und Geld zurückbekommen?' : s === 6 ? 'Hier steht nichts zum Abreissen.' : s === 7 ? 'Mehr als zehn Vogelscheuchen gehen nicht.' : tool === SCARE ? `Kostet ${num(c)}. Der Ring zeigt, wie weit sie wirkt.` : tool ? `Kostet ${num(c)}.` : `${n} Felder für ${num(c)}. ${!(ends & 1) ? 'Der Anfang liegt an keinem Beet oder Stall.' : !(ends & 2) ? 'Das Ende führt noch nirgends hin.' : 'Passt.'}`;
+  const s = W.build_state(), sc = W.tool_cost(SCARE), sb = $('tools').children[SCARE]; sb.hidden = !sc; sb.lastElementChild.textContent = num(sc); $('tools').children[1].lastElementChild.textContent = num(W.tool_cost(1)); const c = W.build_cost(), n = W.build_len(), ends = tool === 0 && s === 1 ? W.build_ends() : 3;
+  $('cost').textContent = s === 0 ? ['Zieh mit dem Finger eine Strecke vom Beet zur Theke. Zwei Finger verschieben die Ansicht.', INFO[1] + ' Tippe auf ein freies Feld.', INFO[2] + ' Tippe auf ein freies Feld neben einem Beet.', INFO[3] + ' Tippe auf ein freies Feld neben einem Beet.', 'Tippe auf das, was weg soll.'][tool] : s === 2 ? 'Hier ist kein Platz.' : s === 3 ? `Kostet ${num(c)}. Dafür fehlt noch Geld.` : s === 4 ? 'Zieh weiter, um die Strecke zu legen.' : s === 5 ? 'Abreissen und Geld zurückbekommen?' : s === 6 ? 'Hier steht nichts zum Abreissen.' : s === 7 ? (tool === SCARE ? 'Mehr als zehn Vogelscheuchen gehen nicht.' : 'Mehr als 20 Lagerkisten gehen nicht.') : INFO[tool] ? `Kostet ${num(c)}. ${INFO[tool]}` : tool ? `Kostet ${num(c)}.` : `${n} Felder für ${num(c)}. ${!(ends & 1) ? 'Der Anfang liegt an keinem Beet oder Stall.' : !(ends & 2) ? 'Das Ende führt noch nirgends hin.' : 'Passt.'}`;
   $('ok').disabled = s !== 1 && s !== 5; $('ok').textContent = tool === WRECK ? 'Abreissen' : 'Bauen'; $('undo').disabled = !n; $('undo').hidden = tool !== 0;
 }
 $('bBuild').onclick = () => setBuild(true); $('buildX').onclick = () => setBuild(false); $('undo').onclick = () => { W.build_undo(); buildInfo(); }; $('ok').onclick = () => { W.build_commit(); buildInfo(); save(); };
@@ -231,9 +249,9 @@ const NEWS = {
   4: old => ['hen', old ? 'Ein Huhn ist ausgebüxt!' : 'Ein Huhn ist ausgebüxt! Fang es ein, es hat Goldeier dabei.'], 5: () => ['hen', 'Gefangen! Zwei Goldeier für dich.'],
   6: old => ['K_FLAG', old ? 'Eine Hofrunde steht bereit.' : 'Hofrunde: Lauf durch den Blumenbogen, dann schnell durch alle weiteren.'], 7: (n, q) => ['K_FLAG', `Hofrunde geschafft ${stars(n)}`], 8: () => ['K_FLAG', 'Zu langsam. Die nächste Runde kommt bald.'],
   9: n => ['K_STAR', `Ziel erreicht: ${n} ${n === 1 ? 'Stern' : 'Sterne'}`], 10: n => ['VAN', `Auftrag erledigt, ${n} Ruf`], 11: n => ['K_CLOCK', `In der Eilzeit! Doppelter Lohn, ${n} Ruf`], 12: () => ['K_STAR', 'Neuer Rang! Oben links wartet ein Vorteil.'], 13: () => ['CROW', 'Eine Krähe hat dein Gold gefressen!'],
-  14: old => ['SCARECROW', old ? 'Eine Vogelscheuche hängt schief.' : 'Eine Vogelscheuche hängt schief. Lauf hin und richte sie auf.'], 15: () => ['SCARECROW', 'Die Vogelscheuchen haben alle Krähen vertrieben!'],
+  14: old => ['SCARECROW', old ? 'Eine Vogelscheuche ruht sich aus.' : 'Eine Vogelscheuche ist müde. Bald steht sie wieder. Läufst du vorbei, steht sie sofort.'], 15: () => ['SCARECROW', 'Die Vogelscheuchen haben alle Krähen vertrieben!'],
 };
-const BAD = [3, 8, 13, 14];
+const BAD = [3, 8, 13];
 function showNews() {
   for (let p; (p = W.news());) { const [k, a, b] = f32(p, 3), [i, t] = NEWS[k](a, b), el = document.createElement('div'); el.className = 'toast' + (BAD.includes(k) ? ' bad' : ''); el.innerHTML = `<img src="${src(i)}" alt=""><span>${t}</span>`; const box = $('toasts'); while (box.children.length > 1) box.firstChild.remove(); box.append(el); setTimeout(() => el.remove(), t.length > 40 ? 5200 : 2600); }
 }
