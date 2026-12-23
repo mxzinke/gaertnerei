@@ -60,6 +60,11 @@ api! {
     fn driver_load() -> u32 { app().g.driver_load() }
     fn hire_driver() -> u32 { let c = driver_cost(); let g = &mut app().g; if c == 0 || !g.truck || g.money < c as f64 { return 0 } g.money -= c as f64; g.hire_driver(); g.set_truck(T_DRIVER); g.events.push(EV_UNLOCK); 1 }
     /// Laden: Ausbaustufe (0 noch kein Laden), Einrichtungsstufe, Kosten der nächsten, Zuschlag in Prozent.
+    fn crate_cap() -> u32 { app().g.crate_cap() }
+    fn crate_level() -> u32 { app().g.crate_lvl }
+    /// Kosten der nächsten Lagerstufe, 0 am Ende.
+    fn crate_price() -> f64 { let l = app().g.crate_lvl; if l >= CRATE_LVL_MAX { 0. } else { crate_cost(l) } }
+    fn crate_up() -> u32 { let c = crate_price(); let g = &mut app().g; if c == 0. || g.money < c { return 0 } g.money -= c; g.crate_lvl += 1; g.dirty = true; g.events.push(EV_BUILD); let at: Vec<(i32, i32)> = g.stores.iter().map(|s| (s.x, s.z)).collect(); for (x, z) in at { g.burst(x as f32, z as f32, 1., 8) } 1 }
     fn shop_stage() -> u32 { app().g.stand.saturating_sub(SHOP - 1) as u32 }
     fn shop_level() -> u32 { app().g.shop }
     fn shop_price() -> f64 { let g = &app().g; if g.stand < SHOP || g.shop >= SHOP_MAX { 0. } else { shop_cost(g.shop) } }
@@ -113,7 +118,7 @@ api! {
     fn build_state() -> u32 { state(app()) }
     /// Wohin führt die geplante Strecke? Bit 1: Anfang an einer Quelle, Bit 2: Ende an einem Ziel.
     /// Bei der Kiste: 1, wenn sie an einem Band steht.
-    fn build_ends() -> u32 { let a = app(); if a.tool == CRATE_K { return a.plan.first().is_some_and(|c| [(0, 1), (1, 0), (0, -1), (-1, 0)].iter().any(|d| a.g.on_belt(c.0 + d.0, c.1 + d.1))) as u32 } if a.tool != 0 || a.plan.is_empty() { return 0 } let p = a.plan.clone(); a.g.add_belt(p, true); let b = a.g.belts.last().unwrap(); let r = (b.src.is_some() || b.stops.iter().any(|s| s.0 == 0.)) as u32 | ((b.sink != Sink::Open) as u32) << 1; a.g.belts.pop(); a.g.relink(); r }
+    fn build_ends() -> u32 { let a = app(); if a.tool == CRATE_K { return a.plan.first().is_some_and(|c| [(0, 1), (1, 0), (0, -1), (-1, 0)].iter().any(|d| a.g.on_belt(c.0 + d.0, c.1 + d.1))) as u32 | (a.plan.first().is_some_and(|c| (0..ITEMS as u8).any(|it| a.g.feeds(*c, it))) as u32) << 1 } if a.tool != 0 || a.plan.is_empty() { return 0 } let p = a.plan.clone(); a.g.add_belt(p, true); let b = a.g.belts.last().unwrap(); let r = (b.src.is_some() || b.stops.iter().any(|s| s.0 == 0.)) as u32 | ((b.sink != Sink::Open) as u32) << 1; a.g.belts.pop(); a.g.relink(); r }
     fn build_commit() -> u32 {
         let a = app(); let s = state(a); if s == 5 { let c = a.plan[0]; a.g.remove_at(c.0, c.1); a.plan.clear(); sync(a); return 1 } if s != 1 { return 0 }
         a.g.money -= build_cost() as f64; let p = std::mem::take(&mut a.plan); if a.tool == 0 { a.g.add_belt(p, false) } else { a.g.things.push((Thing { kind: a.tool, x: p[0].0, z: p[0].1 }, 0.)); a.g.sync_stores(); a.g.dirty = true; a.g.events.push(EV_BUILD) } sync(a); 1

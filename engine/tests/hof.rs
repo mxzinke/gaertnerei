@@ -27,7 +27,7 @@ fn helfer_und_band_fuettern() {
 #[test]
 fn alter_hof_behaelt_alles() {
     // Stand vor dem Umbau: volle Beete, sechs Hühner, drei Kühe mit Futter, das Haferfeld gibt es dazu.
-    let mut g = farm(14); g.fun.goals.clear(); g.level[2] = 12; g.things.push((Thing { kind: CRATE_K, x: -6, z: -4 }, 1.)); g.sync_stores(); let mut b = g.save(); b[2] = 5; b.truncate(b.len() - SITES.len() * 10 - 1); let h = Game::load(&b, 1).unwrap();
+    let mut g = farm(14); g.fun.goals.clear(); g.level[2] = 12; g.things.push((Thing { kind: CRATE_K, x: -6, z: -4 }, 1.)); g.sync_stores(); let mut b = g.save(); b[2] = 5; b.truncate(b.len() - SITES.len() * 10 - 2); let h = Game::load(&b, 1).unwrap();
     assert_eq!((h.sites[4].animals.len(), h.sites[6].animals.len(), h.sites[4].inp[0], h.sites[6].inp[0]), (6, 3, IN_CAP, IN_CAP)); assert_eq!((h.sites[0].lvl, h.sites[9].open, h.sites[9].lvl, h.level[OAT_ as usize]), (PARTS, true, PARTS, 12)); assert_eq!(h.things.len(), 0); assert!(h.money >= 150.); let k = Game::load(&h.save(), 1).unwrap(); assert_eq!(k.save(), h.save()); assert_eq!(k.sites[4].animals.len(), 6);
 }
 #[test]

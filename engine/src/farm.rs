@@ -68,4 +68,29 @@ impl Game {
         self.money -= a; let done = p.price - p.paid - a < 0.5; if p.id < UNLOCKS.len() { self.paid[p.id] += a as f32; if done { self.unlock(p.id, false) } return }
         let s = p.id - UNLOCKS.len(); self.sites[s].paid += a; if done { self.sites[s].paid = 0.; self.set_level(s, self.sites[s].lvl + 1); self.events.push(EV_UNLOCK); self.burst(p.x, p.z, p.w, 14) }
     }
+
+    /* ---- Futterkisten: Kisten neben der Futterpalette eines Stalls ---- */
+    pub fn is_fodder(&self, it: u8) -> bool { is_feed(it) && (0..SITES.len()).any(|s| self.sites[s].open && eats(s, it)) }
+    /// Steht auf dem Feld eine Kiste, die einen Stall mit dieser Ware versorgt?
+    pub fn feeds(&self, c: (i32, i32), it: u8) -> bool { (0..SITES.len()).any(|s| self.sites[s].open && eats(s, it) && beside(c, SITES[s].tin)) }
+    /// Futterkiste mit weniger als `most` Stück dieser Ware.
+    pub fn feed_crate(&self, it: u8, most: u32) -> Option<usize> { (0..self.stores.len()).filter(|&i| self.stores[i].have[it as usize] < most && self.feeds((self.stores[i].x, self.stores[i].z), it)).min_by_key(|&i| self.stores[i].have[it as usize]) }
+    /// Soll der Helfer eines Stalls Vorrat für die Futterkiste holen? Nur frisch vom Feld.
+    pub fn top_up(&self, s: usize) -> bool { SITES[s].kind == Kind::Pen && SITES[s].recipe.first().is_some_and(|r| self.source(r.0).is_some() && self.stores.iter().any(|c| beside((c.x, c.z), SITES[s].tin) && c.have[r.0 as usize] < self.top_most(r.0))) }
+    /// So voll macht dieser Helfer die Futterkiste. Ist am Stand wenig da, bleibt es bei einer kleinen Reserve.
+    pub fn top_most(&self, it: u8) -> u32 { if self.stock[it as usize] >= 6 { self.crate_cap() } else { CRATE_CAP } }
+    /// Wie viel Futter hungrigen Tieren fehlt. Ställe mit gefüllter Futterkiste zählen nicht.
+    pub fn hungry(&self, it: u8) -> u32 { (0..SITES.len()).filter(|&s| self.sites[s].open && eats(s, it) && self.sites[s].inp[0] < IN_CAP / 2 && !self.stores.iter().any(|c| beside((c.x, c.z), SITES[s].tin) && c.have[it as usize] > 0)).map(|s| IN_CAP - self.sites[s].inp[0]).sum() }
+    /// Futterkisten füllen die Palette nach.
+    pub fn feed_from_crates(&mut self) {
+        for s in 0..SITES.len() { if !self.sites[s].open || SITES[s].kind != Kind::Pen { continue } let Some(&(it, _)) = SITES[s].recipe.first() else { continue };
+            let there = self.sites[s].inp[0] + self.fly.iter().filter(|f| f.fx == Fx::In(s, 0)).count() as u32; if there >= IN_CAP { continue }
+            if let Some(c) = self.stores.iter_mut().find(|c| c.cd <= 0. && c.have[it as usize] > 0 && beside((c.x, c.z), SITES[s].tin)) { c.have[it as usize] -= 1; c.cd = 0.25; let from = [c.x as f32, 0.75, c.z as f32]; self.feed(s, it, from) } }
+    }
 }
+/// Frisst dieser Stall die Ware?
+fn eats(s: usize, it: u8) -> bool { SITES[s].kind == Kind::Pen && slot_of(s, it).is_some() }
+/// Ist die Ware für irgendein Tier Futter?
+pub fn is_feed(it: u8) -> bool { (0..SITES.len()).any(|s| eats(s, it)) }
+/// Liegen die Felder nebeneinander, auch über Eck?
+pub fn beside(a: (i32, i32), b: (i32, i32)) -> bool { a != b && (a.0 - b.0).abs() <= 1 && (a.1 - b.1).abs() <= 1 }

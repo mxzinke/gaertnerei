@@ -107,7 +107,9 @@ pub const TOOL_COST: [u32; 3] = [15, 150, 90]; // Fliessband je Feld, Lagerkiste
 /// Vogelscheuche: so weit wirkt sie, so viele Krähen erschreckt sie, bevor sie schief hängt, so lange ruht sie dann.
 pub const SCARE: u8 = 3; pub const SCARE_R: f32 = 4.5; pub const SCARE_N: u8 = 8; pub const SCARE_REST: f32 = 45.; pub const SCARE_MAX: usize = 10;
 /// Lagerkiste: fasst so viel von jeder Ware, und Kunden kaufen je Kiste 10 % mehr.
-pub const CRATE_K: u8 = 1; pub const CRATE_MAX: usize = 20; pub const CRATE_CAP: u32 = 30;
+pub const CRATE_K: u8 = 1; pub const CRATE_MAX: usize = 20; pub const CRATE_CAP: u32 = 30; pub const CRATE_STEP: u32 = 15; pub const CRATE_LVL_MAX: u32 = 20;
+/// Kosten der nächsten Lagerstufe, sie gilt für alle Kisten.
+pub fn crate_cost(l: u32) -> f64 { let c = 400. * 2.6f64.powi(l as i32); let r = 10f64.powf(c.log10().floor() - 1.); (c / r).round() * r }
 /// Reichweite eines Regners.
 pub const WET_R: f32 = 3.75;
 pub const HELPER_COST: [u32; 18] = [90, 350, 1200, 3500, 9000, 22000, 50000, 120000, 280000, 600000, 1300000, 2000000, 5000000, 12000000, 40000000, 120000000, 300000000, 700000000];
