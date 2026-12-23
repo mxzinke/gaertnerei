@@ -1,7 +1,7 @@
 //! Bänder und Kisten: Nichts darf sich so stauen, dass der Hof stehen bleibt.
-use engine::{game::*, world::*};
+use engine::{farm::*, game::*, world::*};
 /// Hof bis zu Kühen und Mühle, die Spielfigur steht abseits.
-fn farm() -> Game { let mut g = Game::new(3); for i in 0..14 { g.unlock(i, true) } g.player.x = 8.5; g.player.z = -1.; g }
+fn farm() -> Game { let mut g = Game::new(3); for i in 0..14 { g.unlock(i, true) } for s in 0..8 { if SITES[s].kind == Kind::Bed { g.set_level(s, PARTS) } else if SITES[s].kind == Kind::Pen { g.set_level(s, herd(s).0 as u32 - 1); g.sites[s].inp[0] = 5000 } } g.player.x = 8.5; g.player.z = -1.; g }
 fn down(x: i32, a: i32, b: i32) -> Vec<(i32, i32)> { (a..=b).map(|z| (x, z)).collect() }
 fn crate_at(g: &mut Game, x: i32, z: i32) { assert!(g.free_cell(x, z), "{x} {z}"); g.things.push((Thing { kind: CRATE_K, x, z }, 1.)); g.sync_stores() }
 fn run(g: &mut Game, sec: u32, mut f: impl FnMut(&mut Game)) { for _ in 0..60 * sec { g.step(1. / 60.); f(g) } }

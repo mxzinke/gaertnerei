@@ -1,12 +1,12 @@
-use engine::{fun::*, game::*, world::*};
+use engine::{farm::*, fun::*, game::*, world::*};
 
 /// Testspieler: sucht sich Wege wie ein Mensch und steuert nur die Laufrichtung. `aktiv` nimmt alle Herausforderungen an, sonst steht er nur herum und kauft.
-struct Bot { full: bool, buys: Vec<f32>, path: Vec<(f32, f32)>, think: u32, aktiv: bool, done: [u32; 2], crows: [u32; 2], hens: u32, goals: u32, slow: f32, wait: u32 }
+struct Bot { since: f32, full: bool, buys: Vec<f32>, path: Vec<(f32, f32)>, think: u32, aktiv: bool, done: [u32; 2], crows: [u32; 2], hens: u32, goals: u32, slow: f32, wait: u32 }
 impl Bot {
-    fn new(aktiv: bool) -> Bot { Bot { full: false, buys: vec![0.], path: vec![], think: 0, aktiv, done: [0; 2], crows: [0; 2], hens: 0, goals: 0, slow: 1., wait: 12 } }
+    fn new(aktiv: bool) -> Bot { Bot { since: 0., full: false, buys: vec![0.], path: vec![], think: 0, aktiv, done: [0; 2], crows: [0; 2], hens: 0, goals: 0, slow: 1., wait: 12 } }
     fn buy(&mut self, g: &mut Game) {
         let now = g.played as f32 / 60.; let mut n = 0;
-        for k in 0..3 { let c = GEAR_COST[k].get(g.gear[k] as usize).copied().unwrap_or(0) as f64; if c > 0. && g.money > c * 2. { g.money -= c; g.gear[k] += 1; n += 1 } }
+        for k in 0..3 { let c = gear_cost(k, g.gear[k]); if c > 0. && g.money > c * if g.gear[k] < 5 { 2. } else { 20. } { g.money -= c; g.gear[k] += 1; n += 1 } }
         if g.hired { let c = HELPER_COST.get(g.helpers.len()).copied().unwrap_or(0) as f64; if c > 0. && g.money > c * 1.6 { g.money -= c; g.hire(0); n += 1 } }
         if g.hired { for k in 0..g.helpers.len() { let c = TRAIN_COST.get(g.helpers[k].level as usize).copied().unwrap_or(0) as f64; if c > 0. && g.money > c * 4. { g.money -= c; g.helpers[k].level += 1; n += 1 } } }
         let next = (0..UNLOCKS.len()).filter(|&i| g.available(i)).map(|i| UNLOCKS[i].price).min();
@@ -15,6 +15,8 @@ impl Bot {
         if self.aktiv && g.scare_open() && g.scares() < SCARE_MAX && g.money > g.tool_cost(SCARE) as f64 * 3. { if let Some(c) = scare_spot(g) { g.money -= g.tool_cost(SCARE) as f64; g.things.push((Thing { kind: SCARE, x: c.0, z: c.1 }, 1.)); n += 1 } }
         // Neuer Standort ohne Helfer: Wer doppelt eingeteilt ist oder am wenigsten Wertvolles erntet, wechselt
         if let Some(s) = (0..SITES.len()).filter(|&s| g.sites[s].open && !g.helpers.iter().any(|h| h.job as usize == s)).max_by_key(|&s| ITEM[SITES[s].item as usize].price) { let jobs: Vec<u8> = g.helpers.iter().map(|h| h.job).collect(); if let Some(h) = g.helpers.iter_mut().find(|h| jobs.iter().filter(|j| **j == h.job).count() > 1) { h.job = s as u8; h.fetch = 255 } }
+        // Dünger und schnellere Maschinen
+        if let Some(s) = (0..SITES.len()).filter(|&s| g.in_menu(s)).min_by(|&a, &b| g.next_cost(a).total_cmp(&g.next_cost(b))) { if g.money > g.next_cost(s) * 5. && g.buy_level(s) { n += 1 } }
         // Lagerkisten und Laden
         if g.open[5] && !g.tool_max(CRATE_K) && g.money > g.tool_cost(CRATE_K) as f64 * 6. { let c = (0..40).map(|i| (3 + i % 6, 8 - i / 6 * 3)).find(|c| g.free_cell(c.0, c.1) && !g.on_belt(c.0, c.1)); if let Some(c) = c { g.money -= g.tool_cost(CRATE_K) as f64; g.things.push((Thing { kind: CRATE_K, x: c.0, z: c.1 }, 1.)); n += 1 } }
         if g.stand + 1 >= SHOP && g.buy_stand() { n += 1 }
@@ -32,9 +34,10 @@ impl Bot {
             if let Some(h) = &g.fun.hen { return Some((h.a.x, h.a.z, 0.2)) }
         }
         if g.cashier.is_none() && g.cash > 14. { return Some((g.pallet_x(), 9.0, 0.4)) }
-        if let Some(i) = (0..UNLOCKS.len()).filter(|&i| g.plot(i)).min_by_key(|&i| UNLOCKS[i].price) { if g.money >= UNLOCKS[i].price as f64 - g.paid[i] as f64 { return Some((UNLOCKS[i].x, UNLOCKS[i].z, 0.25)) } }
+        if let Some(p) = g.plots().into_iter().min_by(|a, b| a.price.total_cmp(&b.price)) { if g.money >= p.price - p.paid { return Some((p.x, p.z, 0.25)) } }
         if !self.aktiv { return None }
-        if !g.fun.offers.is_empty() { let k = (0..g.fun.offers.len()).max_by(|&a, &b| (g.fun.offers[a].pay / g.fun.offers[a].time as f64).total_cmp(&(g.fun.offers[b].pay / g.fun.offers[b].time as f64))).unwrap(); g.accept(k); }
+        if !g.fun.offers.is_empty() { let k = (0..g.fun.offers.len()).max_by(|&a, &b| (g.fun.offers[a].pay / g.fun.offers[a].time as f64).total_cmp(&(g.fun.offers[b].pay / g.fun.offers[b].time as f64))).unwrap(); g.accept(k); self.since = g.t; }
+        if g.order.as_ref().is_some_and(|o| o.phase == 1 && !o.want.is_empty() && g.t > self.since + o.time + 90.) { g.give_up(); }
         let have = |g: &Game, i: u8| g.player.carry.iter().filter(|c| c.item == i).count() as u32; let open: Vec<(u8, u32)> = g.order.as_ref().filter(|o| o.phase == 1).map_or(vec![], |o| o.want.iter().map(|w| (w.0, w.1 - w.2)).filter(|w| w.1 > 0).collect());
         if g.load_n() >= g.room() { self.full = true } if g.player.carry.is_empty() { self.full = false }
         if !open.is_empty() {
@@ -43,6 +46,10 @@ impl Bot {
             if let Some(q) = l.into_iter().min_by(|a, b| near(a.0, a.1).total_cmp(&near(b.0, b.1))) { return Some(q) }
         }
         if let Some(p) = g.sites.iter().flat_map(|s| s.plants.iter()).filter(|p| p.gold).min_by(|a, b| near(a.x, a.z).total_cmp(&near(b.x, b.z))) { return Some((p.x, p.z, 0.4)) }
+        // Hungrige Tiere füttern, dafür notfalls Futter ernten
+        let hungry = (0..SITES.len()).filter(|&s| g.sites[s].open && SITES[s].kind == Kind::Pen && !g.fed(s) && g.sites[s].out < 6 && !open.iter().any(|w| w.0 == SITES[s].recipe[0].0)).min_by(|&a, &b| near(SITES[a].x, SITES[a].z).total_cmp(&near(SITES[b].x, SITES[b].z)));
+        if let Some(s) = hungry { let it = SITES[s].recipe[0].0; let n = g.player.carry.iter().filter(|c| c.item == it && !c.gold).count(); let src = (0..SITES.len()).find(|&b| SITES[b].item == it && g.sites[b].open).and_then(|b| g.ripe(b, x, z).map(|p| (g.sites[b].plants[p].x, g.sites[b].plants[p].z)));
+            if n > 5 || n > 0 && (self.full || src.is_none()) { return Some((SITES[s].tin.0 as f32, SITES[s].tin.1 as f32 + 0.9, 0.3)) } if let (Some(p), false) = (src, self.full) { return Some((p.0, p.1, 0.4)) } }
         if self.full { return Some((x.clamp(-stand, stand), 9.0, 0.5)) }
         let s = (0..SITES.len()).filter(|&i| g.sites[i].open && (SITES[i].kind == Kind::Bed && g.ripe(i, x, z).is_some() || g.sites[i].out > 1)).min_by_key(|&i| g.stock[SITES[i].item as usize] as i32 * 2 + near(SITES[i].x, SITES[i].z) as i32); let Some(s) = s else { self.full = !g.player.carry.is_empty(); return None };
         if SITES[s].kind == Kind::Bed { g.ripe(s, x, z).map(|p| (g.sites[s].plants[p].x, g.sites[s].plants[p].z, 0.4)) } else { Some((SITES[s].tray.0 as f32, SITES[s].tray.1 as f32 + 1., 0.5)) }
@@ -90,7 +97,8 @@ fn endlos(mut g: Game, mut b: Bot) {
         println!("Stunde +{h}: {} Käufe, Stufen {:?}, Ruf {}, Rang {}, verdient {:.3e}, Aufträge {:?}, Krähen {:?}, Hühner {}, Ziele {}", b.buys.len() - n, g.level, g.fame, g.fun.rank, g.earned - e, b.done, b.crows, b.hens, b.goals); assert!(b.buys.len() - n > 6 && g.earned.is_finite() && g.earned > e); e = g.earned }
 }
 
-fn big() -> Game { let mut g = Game::new(3); for i in 0..UNLOCKS.len() { g.unlock(i, true) } g.player.x = 0.; g.player.z = -1.; g }
+/// Alles offen, voll ausgebaut und gefüttert.
+fn big() -> Game { let mut g = Game::new(3); for i in 0..UNLOCKS.len() { g.unlock(i, true) } for s in 0..SITES.len() { if SITES[s].kind != Kind::Machine { g.set_level(s, if SITES[s].kind == Kind::Bed { PARTS } else { herd(s).0 as u32 - 1 }) } if SITES[s].kind == Kind::Pen { g.sites[s].inp[0] = 200 } } g.player.x = 0.; g.player.z = -1.; g }
 
 #[test]
 fn band_liefert_an_die_theke_und_muendet_ein() {
@@ -133,7 +141,7 @@ fn helfer_bleibt_nicht_auf_alter_ware_sitzen() {
 #[test]
 fn auftrag_zahlt_und_eilt() {
     for (left, factor, fame) in [(60f32, 2., 3), (0., 1., 2)] {
-        let mut g = big(); g.cust.clear(); g.money = 0.; g.order = Some(Order { want: vec![(0, 3, 0), (9, 2, 0)], x: PARK.0, phase: 1, t: 0., pay: 500., fame: 2, time: 60., left });
+        let mut g = big(); g.fun.goals = vec![Goal { kind: G_HEN, item: 0, need: 9, have: 0, stars: 1 }; 3]; g.cust.clear(); g.money = 0.; g.order = Some(Order { want: vec![(0, 3, 0), (9, 2, 0)], x: PARK.0, phase: 1, t: 0., pay: 500., fame: 2, time: 60., left });
         // Auftragsware bleibt an der Theke im Korb, der Rest wird verkauft.
         g.stock = [5; ITEMS]; for t in [0, 0, 0, 9, 9, 1] { g.player.take(t, [0.; 3]) } g.player.x = 0.; g.player.z = 9.; for _ in 0..90 { g.step(1. / 60.); g.cust.clear() } assert_eq!((g.player.carry.len(), g.load_n()), (5, 0)); g.money = 0.;
         g.player.x = DOCK.0; g.player.z = DOCK.1; for _ in 0..60 * 3 { g.step(1. / 60.); g.cust.clear() } assert_eq!((g.fame, g.money, g.player.carry.len()), (fame, 500. * factor, 0)); assert!(g.order.as_ref().map_or(true, |o| o.phase != 1));
@@ -168,7 +176,7 @@ fn konditorei_mit_helfern() {
 
 #[test]
 fn alte_spielstaende_laden() {
-    let mut g = Game::new(4); g.money = 77.; g.stock[1] = 5; g.fame = 3; let s = g.save(); let v5 = 2; let mut a = s.clone(); a[2] = 4; a.truncate(s.len() - v5); let h = Game::load(&a, 1).expect("Version 4"); assert_eq!((h.money, h.fame), (77., 3)); let v4 = v5 + 2 + 4; let mut a = s.clone(); a[2] = 3; a.truncate(s.len() - v4); let h = Game::load(&a, 1).expect("Version 3"); assert_eq!((h.money, h.fame, h.shop, h.truck_mode), (77., 3, 0, T_SELF)); let v3 = v4 + 8 + 4 + 4 + 4 + 8 + 12 + 1 + PERKS * 2 + 1; let v2 = SITES.len() * 2 + ITEMS * 4 + 4 + 1;
+    let mut g = Game::new(4); g.money = 77.; g.stock[1] = 5; g.fame = 3; let s = g.save(); let v6 = SITES.len() * 10 + 1; let mut a = s.clone(); a[2] = 5; a.truncate(s.len() - v6); let h = Game::load(&a, 1).expect("Version 5"); assert_eq!((h.money, h.sites[0].lvl), (77., PARTS)); let v5 = v6 + 2; let mut a = s.clone(); a[2] = 4; a.truncate(s.len() - v5); let h = Game::load(&a, 1).expect("Version 4"); assert_eq!((h.money, h.fame), (77., 3)); let v4 = v5 + 2 + 4; let mut a = s.clone(); a[2] = 3; a.truncate(s.len() - v4); let h = Game::load(&a, 1).expect("Version 3"); assert_eq!((h.money, h.fame, h.shop, h.truck_mode), (77., 3, 0, T_SELF)); let v3 = v4 + 8 + 4 + 4 + 4 + 8 + 12 + 1 + PERKS * 2 + 1; let v2 = SITES.len() * 2 + ITEMS * 4 + 4 + 1;
     let mut a = s.clone(); a[2] = 2; a.truncate(s.len() - v3); let h = Game::load(&a, 1).expect("Version 2"); assert_eq!((h.money, h.stock[1], h.fame, h.fun.rank), (77., 5, 3, 0));
     let mut a = s.clone(); a[2] = 1; a.truncate(s.len() - v3 - v2); let h = Game::load(&a, 1).expect("Version 1"); assert_eq!((h.money, h.stock[1], h.fame), (77., 5, 0));
 }
@@ -194,7 +202,7 @@ fn seitenwiesen_sind_erreichbar() {
     let mut g = big(); for s in 14..18 { let d = &SITES[s]; let t = if d.kind == Kind::Bed { (d.x, d.z, 0.4) } else { (d.tray.0 as f32, d.tray.1 as f32 + 1., 0.5) }; g.player.x = 0.; g.player.z = 8.; for _ in 0..60 * 20 { let p = way(&g, t); let (dx, dz) = (p[0].0 - g.player.x, p[0].1 - g.player.z); let l = dx.hypot(dz).max(0.01); g.input = [dx / l, dz / l]; g.step(1. / 60.); if (g.player.x - t.0).hypot(g.player.z - t.1) < 0.7 { break } } assert!((g.player.x - t.0).hypot(g.player.z - t.1) < 0.7, "Standort {s}: {:?}", (g.player.x, g.player.z)) }
     // Helfer bringen alle vier Waren an den Stand
     g.stock = [0; ITEMS]; g.cust.clear(); g.belts.clear(); g.helpers.clear(); for j in 14..18 { g.hire(4); g.helpers.last_mut().unwrap().job = j }
-    for _ in 0..60 * 60 * 5 { g.step(1. / 60.); g.cust.clear() } assert!(g.stock[13] > 5 && g.stock[14] > 5 && g.stock[15] > 2 && g.stock[16] > 2, "{:?}", g.stock);
+    for _ in 0..60 * 60 * 5 { g.step(1. / 60.); g.cust.clear() } assert!(g.stock[13] > 5 && g.stock[14] > 5 && g.stock[15] > 2 && g.stock[16] > 2, "{:?} Zutaten {:?} fertig {:?}", g.stock, g.sites.iter().map(|s| s.inp[0]).collect::<Vec<_>>(), g.sites.iter().map(|s| s.out).collect::<Vec<_>>());
     // Ein Band von der Ostwiese erreicht die Theke
     let mut p: Vec<(i32, i32)> = (3..=11).rev().map(|x| (x, 2)).collect(); p.extend((3..=9).map(|z| (2, z)).collect::<Vec<_>>()); p.insert(9, (2, 2)); assert!(p.iter().all(|c| g.free_cell(c.0, c.1)), "{p:?}"); g.add_belt(p, true); assert_eq!((g.belts[0].src, g.belts[0].sink), (Some(14), Sink::Counter));
 }

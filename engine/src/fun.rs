@@ -25,10 +25,10 @@ pub const SWING: [f32; 6] = [0., 8., 20., 38., 62., 80.];
 pub struct Fun {
     pub swing: f32, pub hold: f32, pub stage: u8, pub rate: f64, pub acc: f64, sold: f64, sold_t: f32,
     gold_cd: f32, crow_cd: f32, hen_cd: f32, pub crows: Vec<Crow>, crow_n: u32, crow_hit: u32, pub crow_straw: u32, pub hen: Option<Hen>,
-    pub stars: u32, pub rank: u32, pub picks: u32, pub pick: [u8; 3], pub perks: [u16; PERKS], pub goals: Vec<Goal>, pub offers: Vec<Offer>, pub news: Vec<[f32; 3]>, pub book: [f64; 8], seen: [bool; 3],
+    pub stars: u32, pub rank: u32, pub picks: u32, pub pick: [u8; 3], pub perks: [u16; PERKS], pub goals: Vec<Goal>, pub offers: Vec<Offer>, pub news: Vec<[f32; 3]>, pub book: [f64; 8], seen: [bool; 3], pub fed: bool,
 }
 /// Einnahmen je Quelle, nur zum Abstimmen: Stand, Schwung, Überschuss, Gold, Krähen, Huhn, Ziele, Aufträge
-impl Fun { pub fn new() -> Self { Fun { swing: 0., hold: 0., stage: 0, rate: 0., acc: 0., sold: 0., sold_t: 0., gold_cd: 25., crow_cd: 30., hen_cd: 40., crows: vec![], crow_n: 0, crow_hit: 0, crow_straw: 0, hen: None, stars: 0, rank: 0, picks: 0, pick: [0, 1, 2], perks: [0; PERKS], goals: vec![], offers: vec![], news: vec![], book: [0.; 8], seen: [false; 3] } } }
+impl Fun { pub fn new() -> Self { Fun { swing: 0., hold: 0., stage: 0, rate: 0., acc: 0., sold: 0., sold_t: 0., gold_cd: 25., crow_cd: 30., hen_cd: 40., crows: vec![], crow_n: 0, crow_hit: 0, crow_straw: 0, hen: None, stars: 0, rank: 0, picks: 0, pick: [0, 1, 2], perks: [0; PERKS], goals: vec![], offers: vec![], news: vec![], book: [0.; 8], seen: [false; 3], fed: false } } }
 
 impl Game {
     pub fn perk(&self, p: usize) -> f32 { self.fun.perks[p] as f32 }
@@ -160,11 +160,11 @@ impl Game {
         self.fun.offers.clear(); let count = if self.fame == 0 { 1 } else if self.fun.rank >= 5 { 3 } else { 2 };
         for k in 0..count {
             // Verarbeitetes nur, wenn die Maschine läuft oder schon etwas bereitliegt
-            let mut t: Vec<u8> = self.types(); t.retain(|&i| (0..SITES.len()).any(|s| self.sites[s].open && SITES[s].item == i && (SITES[s].kind != Kind::Machine || self.sites[s].out > 0 || SITES[s].recipe.iter().zip(&self.sites[s].inp).all(|(r, n)| *n >= r.1)))); let room = self.room() as f32; let kinds = ((1 + k) + self.rng.n(2)).min(4).min(t.len()); let total = room.min(30.) * [0.5, 0.85, 1.3][k] * self.rng.r(0.85, 1.15) * if self.fame == 0 { 0.8 } else { 1. }; let mut want: Vec<(u8, u32, u32)> = vec![]; let (mut wait, mut far, mut side) = (0f32, 0f32, 0f32);
+            let mut t: Vec<u8> = self.types(); t.retain(|&i| (0..SITES.len()).any(|s| self.sites[s].open && SITES[s].item == i && (self.sites[s].out > 0 || self.fed(s)))); let room = self.room() as f32; let kinds = ((1 + k) + self.rng.n(2)).min(4).min(t.len()); let total = room.min(30.) * [0.5, 0.85, 1.3][k] * self.rng.r(0.85, 1.15) * if self.fame == 0 { 0.8 } else { 1. }; let mut want: Vec<(u8, u32, u32)> = vec![]; let (mut wait, mut far, mut side) = (0f32, 0f32, 0f32);
             for _ in 0..kinds {
                 // Neueres kommt öfter dran
                 let i = self.rng.n(t.len()).max(if self.rng.f() < 0.4 { self.rng.n(t.len()) } else { 0 }); let it = t.remove(i); let s = (0..SITES.len()).filter(|&s| self.sites[s].open && SITES[s].item == it).min_by(|&a, &b| SITES[b].z.total_cmp(&SITES[a].z)).unwrap(); let d = &SITES[s]; let mut n = (total / kinds as f32).round().max(2.) as u32;
-                if d.kind != Kind::Bed { n = n.min(3 + 2 * k as u32 + if d.kind == Kind::Machine { 0 } else { 2 }); wait = wait.max((n as f32 - self.sites[s].out as f32).max(0.) * d.grow * 1.1) } else { n = n.min(self.sites[s].plants.len() as u32 + 6) }
+                if d.kind != Kind::Bed { n = n.min(3 + 2 * k as u32 + if d.kind == Kind::Machine { 0 } else { 2 }); if d.kind == Kind::Pen { n = n.min(self.sites[s].out + 1 + self.sites[s].animals.len() as u32) } wait = wait.max((n as f32 - self.sites[s].out as f32).max(0.) * d.grow / self.rate(s) * 1.1) } else { n = n.min(self.sites[s].plants.len() as u32 + 6) }
                 far = far.max(DOCK.1 - d.z); side += d.x.abs() * if d.x.abs() > 9.6 { 1.7 } else { 1. }; want.push((it, n, 0))
             }
             want.sort(); let n: u32 = want.iter().map(|w| w.1).sum(); let est = (far * 2. + side + 7.) / speed(self.gear[2]) + n as f32 * 0.14 + wait; let time = (est * 0.95 + 4.) * (1. - 0.012 * self.fun.rank.min(20) as f32) * (1. + 0.15 * self.perk(P_TIME));

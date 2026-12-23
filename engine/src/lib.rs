@@ -1,6 +1,6 @@
 //! Schnittstelle zum Browser: einfache C-Funktionen und Zeiger in den WASM-Speicher, ohne Bindungs-Bibliothek.
-pub mod fun; pub mod game; pub mod math; pub mod mesh; pub mod render; pub mod world;
-use fun::*; use game::*; use render::*; use world::*;
+pub mod farm; pub mod fun; pub mod game; pub mod math; pub mod mesh; pub mod render; pub mod world;
+use farm::*; use fun::*; use game::*; use render::*; use world::*;
 
 struct App { g: Game, v: View, tool: u8, plan: Vec<(i32, i32)>, buf: Vec<u8>, hud: Vec<f32>, ev: Vec<u8>, fun: Vec<f32>, news: [f32; 3] }
 static mut APP: Option<App> = None;
@@ -71,6 +71,13 @@ api! {
     fn stand_ready() -> u32 { let g = &app().g; g.next_stand().is_some_and(|i| g.available(i)) as u32 }
     fn stand_spots(up: u32) -> u32 { SPOTS[(app().g.stand as usize + up as usize).min(SPOTS.len() - 1)].len() as u32 }
     fn buy_stand() -> u32 { app().g.buy_stand() as u32 }
+    /// Ausbau eines Standorts: Stufe, Höchstzahl der Tiere, Preis im Menü (0: gibt es dort nicht) und Kauf.
+    fn site_level(s: usize) -> u32 { app().g.sites[s].lvl }
+    fn site_max(s: usize) -> u32 { herd(s).1 as u32 }
+    fn site_menu(s: usize) -> f64 { let g = &app().g; if g.in_menu(s) { g.next_cost(s) } else { 0. } }
+    fn site_buy(s: usize) -> u32 { app().g.buy_level(s) as u32 }
+    /// Nur für Tests: Stufe eines Standorts setzen.
+    fn site_set(s: usize, l: u32) { app().g.set_level(s, l) }
     /// Nächste Meldung [Nummer, a, b] oder 0.
     fn news() -> *const f32 { let a = app(); if a.g.fun.news.is_empty() { return std::ptr::null() } a.news = a.g.fun.news.remove(0); a.news.as_ptr() }
     /// Zustand der Herausforderungen: [Schwungstufe, Restzeit 0..1, Weg zur nächsten Stufe 0..1, Sterne, nötig, Rang, offene Wahl, 3 Vorteile, 12 Vorteilsstufen (10..22), 3 Ziele je [Art, Ware, Stand, Ziel, Sterne] (22..37), Auftrag [aktiv, Rest, Eilzeit, Ruf, Sorten, 4x(Ware, gewünscht, geladen)] (37..54), Angebote (54), je [Ruf, Eilzeit, Sorten, 4x(Ware, Menge)] (55..88)]
@@ -80,9 +87,9 @@ api! {
         let o = g.order.as_ref().filter(|o| o.phase == 1 && !o.want.is_empty() && g.truck_mode == T_SELF); h.extend(o.map_or([0.; 5], |o| [1., o.left, o.time, o.fame as f32, o.want.len() as f32])); for i in 0..4 { h.extend(o.and_then(|o| o.want.get(i)).map_or([-1.; 3], |w| [w.0 as f32, w.1 as f32, w.2 as f32])) }
         h.push(f.offers.len() as f32); for k in 0..3 { let o = f.offers.get(k); h.extend(o.map_or([0.; 3], |o| [o.fame as f32, o.time, o.want.len() as f32])); for i in 0..4 { h.extend(o.and_then(|o| o.want.get(i)).map_or([-1.; 2], |w| [w.0 as f32, w.1 as f32])) } } a.fun = h; a.fun.as_ptr()
     }
-    fn gear_cost(k: usize) -> u32 { let l = app().g.gear[k] as usize; GEAR_COST[k].get(l).copied().unwrap_or(0) }
+    fn gear_price(k: usize) -> f64 { gear_cost(k, app().g.gear[k]) }
     fn gear_value(k: usize, l: u32) -> f32 { let l = l as u8; match k { 0 => cap(l) as f32, 1 => reach(l), _ => speed(l) / speed(0) * 100. } }
-    fn buy_gear(k: usize) -> u32 { let c = gear_cost(k); let g = &mut app().g; if c == 0 || g.money < c as f64 { return 0 } g.money -= c as f64; g.gear[k] += 1; g.events.push(EV_BUILD); 1 }
+    fn buy_gear(k: usize) -> u32 { let c = gear_price(k); let g = &mut app().g; if c == 0. || g.money < c { return 0 } g.money -= c; g.gear[k] += 1; g.events.push(EV_BUILD); 1 }
     fn helper_cost() -> u32 { let g = &app().g; HELPER_COST.get(g.helpers.len()).copied().unwrap_or(0) }
     fn hire() -> u32 { let c = helper_cost(); let g = &mut app().g; if c == 0 || g.money < c as f64 { return 0 } g.money -= c as f64; g.hire(0); g.events.push(EV_UNLOCK); 1 }
     fn train_cost(i: usize) -> u32 { let g = &app().g; g.helpers.get(i).and_then(|h| TRAIN_COST.get(h.level as usize)).copied().unwrap_or(0) }

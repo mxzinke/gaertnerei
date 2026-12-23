@@ -11,13 +11,16 @@ const num = n => {
   const v = n / 1000 ** (k + 2), d = v < 10 ? 2 : v < 100 ? 1 : 0; return (Math.floor(v * 10 ** d + 1e-6) / 10 ** d).toFixed(d).replace('.', ',') + ' ' + UNITS[k];
 };
 const stage = $('stage'), canvas = $('c');
-const ITEMS = ['I_TULIP', 'I_SUN', 'I_WHEAT', 'I_TOMATO', 'I_LAV', 'I_PUMPKIN', 'I_EGG', 'I_MILK', 'I_FLOUR', 'I_BREAD', 'I_APPLE', 'I_HONEY', 'I_CAKE', 'I_STRAW', 'I_WOOL', 'I_GRAPE', 'I_JUICE'];
-const NAMES = ['Tulpen', 'Sonnenblumen', 'Weizen', 'Tomaten', 'Lavendel', 'Kürbisse', 'Eier', 'Milch', 'Mehl', 'Brot', 'Äpfel', 'Honig', 'Torten', 'Erdbeeren', 'Wolle', 'Trauben', 'Traubensaft'];
-const SITES = [['Tulpen', 'I_TULIP'], ['Sonnenblumen', 'I_SUN'], ['Weizen', 'I_WHEAT'], ['Tomaten', 'I_TOMATO'], ['Hühner', 'hen'], ['Lavendel', 'I_LAV'], ['Kühe', 'cow'], ['Mühle', 'mill'], ['Kürbisse', 'I_PUMPKIN'], ['Weizen hinten', 'I_WHEAT'], ['Bäckerei', 'BAKERY'], ['Äpfel', 'tree'], ['Konditorei', 'PATISSERIE'], ['Bienen', 'HIVE'], ['Erdbeeren', 'I_STRAW'], ['Schafe', 'sheep'], ['Trauben', 'I_GRAPE'], ['Kelterei', 'PRESS']];
+const ITEMS = ['I_TULIP', 'I_SUN', 'I_WHEAT', 'I_TOMATO', 'I_LAV', 'I_PUMPKIN', 'I_EGG', 'I_MILK', 'I_FLOUR', 'I_BREAD', 'I_APPLE', 'I_HONEY', 'I_CAKE', 'I_STRAW', 'I_WOOL', 'I_GRAPE', 'I_JUICE', 'I_OAT'];
+const NAMES = ['Tulpen', 'Sonnenblumen', 'Weizen', 'Tomaten', 'Lavendel', 'Kürbisse', 'Eier', 'Milch', 'Mehl', 'Brot', 'Äpfel', 'Honig', 'Torten', 'Erdbeeren', 'Wolle', 'Trauben', 'Traubensaft', 'Hafer'];
+const SITES = [['Tulpen', 'I_TULIP'], ['Sonnenblumen', 'I_SUN'], ['Weizen', 'I_WHEAT'], ['Tomaten', 'I_TOMATO'], ['Hühner', 'hen'], ['Lavendel', 'I_LAV'], ['Kühe', 'cow'], ['Mühle', 'mill'], ['Kürbisse', 'I_PUMPKIN'], ['Hafer', 'I_OAT'], ['Bäckerei', 'BAKERY'], ['Äpfel', 'tree'], ['Konditorei', 'PATISSERIE'], ['Bienen', 'HIVE'], ['Erdbeeren', 'I_STRAW'], ['Schafe', 'sheep'], ['Trauben', 'I_GRAPE'], ['Kelterei', 'PRESS']];
 /** Ware je Standort. */
-const SITE_ITEM = [0, 1, 2, 3, 6, 4, 7, 8, 5, 2, 9, 10, 12, 11, 13, 14, 15, 16];
+const SITE_ITEM = [0, 1, 2, 3, 6, 4, 7, 8, 5, 17, 9, 10, 12, 11, 13, 14, 15, 16];
 const PLOTS = [null, [1], ['Helfer', 'helper'], [2], ['Kassier', 'REGISTER'], ['Grösserer Stand', 'STAND_S'], [3], ['Mehr Land', 'K_FIELD'], [4], [5], ['Noch grösser', 'STAND_S'], ['Mehr Land', 'K_FIELD'], [6], [7], ['Mehr Land', 'K_FIELD'], [8], [9], ['Lieferwagen', 'VAN'], ['Mehr Land', 'K_FIELD'], [10], [11], ['Riesiger Stand', 'STAND_S'], ['Mehr Land', 'K_FIELD'], [12], [13], ['Wiese rechts', 'K_FIELD'], [14], [15], ['Weinhang links', 'K_FIELD'], [16], [17], ['Hofladen', 'SHOP_1'], ['Markthalle', 'SHOP_2'], ['Feinkosthaus', 'SHOP_3']].map(p => p && (p.length === 1 ? SITES[p[0]] : p));
-const HINTS = ['', 'Lauf durch die Blumen. Geerntet wird von selbst.', 'Bring die Ernte hinter die Theke.', 'Hol dir das Geld neben der Theke.', 'Bleib auf dem markierten Feld stehen, um es zu kaufen.', 'Sammle, was über dem Wagen steht, und bring es zum Ladeplatz.', 'Der Lieferwagen ist da. Tippe unten auf einen Auftrag.'];
+/** Tiere und ihr Futter je Stall, dazu die Maschinen. Die Felder für Ausbauten folgen hinter den Bauplätzen. */
+const HERD = { 4: ['Hühnern', 'Weizen'], 6: ['Kühen', 'Hafer'], 13: ['Bienenvölkern'], 15: ['Schafen', 'Hafer'] }, MACHINE = [7, 10, 12, 17];
+const SITE_PLOT = PLOTS.length; PLOTS.push(...SITES);
+const HINTS = ['', 'Lauf durch die Blumen. Geerntet wird von selbst.', 'Bring die Ernte hinter die Theke.', 'Hol dir das Geld neben der Theke.', 'Bleib auf dem markierten Feld stehen, um es zu kaufen.', 'Sammle, was über dem Wagen steht, und bring es zum Ladeplatz.', 'Der Lieferwagen ist da. Tippe unten auf einen Auftrag.', 'Hühner fressen Weizen. Bring ihn vor den Stall.'];
 const GEAR = [['Korb', 'K_BASKET', v => `Platz für ${v} Waren`], ['Sichel', 'K_SICKLE', v => `Erntet ${v.toFixed(1).replace('.', ',')} m weit`], ['Stiefel', 'K_BOOTS', v => `Tempo ${Math.round(v)} %`]];
 const TOOLS = [['Fliessband', 'belt', 15], ['Lagerkiste', 'CRATE', 150], ['Regner', 'sprinkler', 90], ['Vogel\u00ADscheuche', 'SCARECROW', 0], ['Abreissen', 'K_TRASH', null]];
 
@@ -70,10 +73,14 @@ $('money').firstElementChild.src = src('COIN');
 stage.style.setProperty('--coin', `url("${src('COIN')}")`); $('load').firstElementChild.src = src('K_BASKET'); $('bGear').firstElementChild.src = src('K_BOOTS'); $('bHelp').firstElementChild.src = src('helper'); $('bSort').firstElementChild.src = src('flowers'); $('bBuild').firstElementChild.src = src('K_HAMMER');
 
 /* ---- Beschriftung der Bauplätze ---- */
-gl.setAtlas(320, 320, 6, 6); const plotText = [];
+gl.setAtlas(320, 320, 8, 7); const plotText = [];
 function drawPlot(i, price) {
   if (plotText[i] === price) return; plotText[i] = price; const c = drawPlot.c ??= Object.assign(document.createElement('canvas'), { width: 320, height: 320 }), g = c.getContext('2d'); g.clearRect(0, 0, 320, 320); const [name, k] = PLOTS[i];
   if (price < 0) { g.globalAlpha = .9; g.drawImage(icon('CRATE'), 90, 40, 140, 140); g.globalAlpha = 1; g.textAlign = 'center'; g.lineJoin = 'round'; g.strokeStyle = '#1d4428'; g.fillStyle = '#fff'; g.lineWidth = 9; g.font = '800 46px Grandstander'; g.strokeText('Ladeplatz', 160, 246); g.fillText('Ladeplatz', 160, 246); return gl.setCell(i, c); }
+  if (i >= SITE_PLOT) { // kleines Feld: nur Pluszeichen, Bild und Preis, dafür gross
+    const t = num(price); g.drawImage(icon(k), 104, 0, 190, 190); g.textAlign = 'center'; g.lineJoin = 'round'; g.strokeStyle = '#1d4428'; g.fillStyle = '#fff'; g.lineWidth = 16; g.font = '800 130px Grandstander'; g.strokeText('+', 66, 140); g.fillText('+', 66, 140);
+    let s = 116; do g.font = `800 ${s}px Grandstander`; while (g.measureText(t).width > 290 && s-- > 40); g.strokeText(t, 160, 292); g.fillText(t, 160, 292); return gl.setCell(i, c);
+  }
   g.drawImage(icon(k), 82, 6, 156, 156); g.textAlign = 'center'; g.lineJoin = 'round'; g.strokeStyle = '#1d4428'; g.fillStyle = '#fff'; g.lineWidth = 11; g.font = '800 72px Grandstander'; g.strokeText(num(price), 160, 226); g.fillText(num(price), 160, 226); let s = 40; g.lineWidth = 8; do g.font = `700 ${s}px Grandstander`; while (g.measureText(name).width > 296 && s-- > 20); g.strokeText(name, 160, 280); g.fillText(name, 160, 280); gl.setCell(i, c);
 }
 
@@ -87,7 +94,7 @@ function fit() {
 }
 function size() { fit(); const w = stage.clientWidth, h = stage.clientHeight, d = Math.min(devicePixelRatio || 1, 2) * quality; canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); W.resize(w, h); }
 new ResizeObserver(size).observe(stage); size();
-const readHud = () => { const h = f32(W.hud(), 98); return { n: h[0], cap: h[1], hint: h[2], stockCap: h[3], helpers: h[4], hired: h[5] > 0, gear: [h[6], h[7], h[8]], help: Array.from({ length: 18 }, (_, i) => [h[9 + i * 2], h[10 + i * 2]]), open: Array.from({ length: 18 }, (_, i) => h[45 + i] > 0), stock: Array.from({ length: 17 }, (_, i) => h[63 + i]), level: Array.from({ length: 17 }, (_, i) => h[80 + i]), fame: h[97] }; };
+const readHud = () => { const h = f32(W.hud(), 100); return { n: h[0], cap: h[1], hint: h[2], stockCap: h[3], helpers: h[4], hired: h[5] > 0, gear: [h[6], h[7], h[8]], help: Array.from({ length: 18 }, (_, i) => [h[9 + i * 2], h[10 + i * 2]]), open: Array.from({ length: 18 }, (_, i) => h[45 + i] > 0), stock: Array.from({ length: 18 }, (_, i) => h[63 + i]), level: Array.from({ length: 18 }, (_, i) => h[81 + i]), fame: h[99] }; };
 function showHud() {
   hud = readHud(); const m = W.money(), hint = building || openSheet ? 0 : hud.hint; const k = [m, hud.n, hud.cap, hint, hud.hired, hud.open[2], hud.fame, building, openSheet].join(); if (k === hudKey) return; hudKey = k;
   $('money').lastElementChild.textContent = num(m); $('load').lastElementChild.textContent = `${hud.n}/${hud.cap}`; $('load').classList.toggle('max', hud.n >= hud.cap); $('hint').hidden = !hint; $('hint').textContent = HINTS[hint]; $('bHelp').hidden = !hud.hired; $('bBuild').hidden = !hud.open[2]; $('bSort').hidden = !hud.open[2]; $('dock').hidden = building || !!openSheet; if (openSheet && openSheet !== 'menu') refreshSheet();
@@ -112,15 +119,23 @@ document.querySelectorAll('.close').forEach(b => b.onclick = () => sheet(null));
 let sheetKey = '';
 function refreshSheet() {
   const m = W.money(); if (openSheet === 'gear') {
-    const h = GEAR.map(([n, k, f], i) => { const l = hud.gear[i], c = W.gear_cost(i); return `<div class="row"><img src="${src(k)}" alt=""><div><b>${n}, Stufe ${l + 1}</b><small>${f(W.gear_value(i, l))}${c ? `<br>Nächste Stufe: ${f(W.gear_value(i, l + 1))}` : ''}</small></div><button class="act${c ? ' price' : ''}" data-g="${i}" aria-label="${c ? n + ' verbessern für ' + num(c) : n + ' fertig'}" ${!c || c > m ? 'disabled' : ''}>${c ? num(c) : 'Fertig'}</button></div>`; }).join(''), t = standRow(m) + shopRow(m) + h; if (t !== sheetKey) $('gearRows').innerHTML = sheetKey = t;
+    const h = GEAR.map(([n, k, f], i) => { const l = hud.gear[i], c = W.gear_price(i); return `<div class="row"><img src="${src(k)}" alt=""><div><b>${n}, Stufe ${l + 1}</b><small>${f(W.gear_value(i, l))}${c ? `<br>Nächste Stufe: ${f(W.gear_value(i, l + 1))}` : ''}</small></div><button class="act${c ? ' price' : ''}" data-g="${i}" aria-label="${c ? n + ' verbessern für ' + num(c) : n + ' fertig'}" ${!c || c > m ? 'disabled' : ''}>${c ? num(c) : 'Fertig'}</button></div>`; }).join(''), t = standRow(m) + shopRow(m) + h; if (t !== sheetKey) $('gearRows').innerHTML = sheetKey = t;
   } else if (openSheet === 'sorts') {
     $('fame').textContent = hud.fame ? `Ruf ${num(hud.fame)}: alles bringt ${num(W.fame_bonus() * 100)} % mehr. Jeder Auftrag am Lieferwagen steigert ihn, Eilaufträge doppelt.` : 'Veredelte Sorten bringen mehr Geld. Jede 25. Stufe verdoppelt den Preis.';
     const own = NAMES.map((n, i) => [n, i]).filter(([, i]) => SITE_ITEM.some((it, s) => it === i && hud.open[s])).reverse();
-    const h = own.map(([n, i]) => { const l = hud.level[i], c = W.level_price(i), left = 25 - l % 25; return `<div class="row"><img src="${src(ITEMS[i])}" alt=""><div><b>${n}, Stufe ${l + 1}</b><small>${num(W.item_price(i, 0))} pro Stück, danach ${num(W.item_price(i, 1))}<br>${left === 1 ? 'Nächste Stufe verdoppelt den Preis' : `Preis verdoppelt sich in ${left} Stufen`}</small><i class="bar"><i style="width:${(l % 25) * 4}%"></i></i></div><button class="act price" data-l="${i}" aria-label="${n} veredeln für ${num(c)}" ${!c || c > m ? 'disabled' : ''}>${c ? num(c) : 'Fertig'}</button></div>`; }).join(''); if (h !== sheetKey) { const t = $('sortRows').scrollTop; $('sortRows').innerHTML = sheetKey = h; $('sortRows').scrollTop = t; }
+    const h = own.map(([n, i]) => {
+      const l = hud.level[i], c = W.level_price(i), left = 25 - l % 25, s = SITE_ITEM.indexOf(i), q = W.site_menu(s);
+      return `<div class="row"><img src="${src(ITEMS[i])}" alt=""><div><b>${n}, Stufe ${l + 1}</b><small>${num(W.item_price(i, 0))} pro Stück, danach ${num(W.item_price(i, 1))}<br>${left === 1 ? 'Nächste Stufe verdoppelt den Preis' : `Preis verdoppelt sich in ${left} Stufen`}<br>${siteText(s)}</small><i class="bar"><i style="width:${(l % 25) * 4}%"></i></i></div><div class="two"><button class="act price" data-l="${i}" aria-label="${n} veredeln für ${num(c)}" ${!c || c > m ? 'disabled' : ''}><span><small>Veredeln</small>${c ? num(c) : 'Fertig'}</span></button>${q ? `<button class="act price" data-s="${s}" ${q > m ? 'disabled' : ''}><span><small>${MACHINE.includes(s) ? 'Schneller' : 'Düngen'}</small>${num(q)}</span></button>` : ''}</div></div>`;
+    }).join(''); if (h !== sheetKey) { const t = $('sortRows').scrollTop; $('sortRows').innerHTML = sheetKey = h; $('sortRows').scrollTop = t; }
   } else if (openSheet === 'help') {
     const c = W.helper_cost(); $('hire').hidden = !c; $('hire').disabled = c > m; $('hire').textContent = `Einstellen ${num(c)}`; $('hire').classList.add('price');
     const h = Array.from({ length: hud.helpers }, (_, i) => { const [job, lv] = hud.help[i], t = W.train_cost(i); const jobs = SITES.map(([n, k], j) => hud.open[j] ? `<button data-h="${i}" data-j="${j}" aria-pressed="${job === j}" aria-label="${n}"><img src="${src(k)}" alt=""></button>` : '').join(''); return `<div class="row"><img src="${src('helper')}" alt=""><div><b>${SITES[job] ? SITES[job][0] : 'Macht Pause'}, Stufe ${lv + 1}</b><div class="jobs">${jobs}<button data-h="${i}" data-j="255" aria-pressed="${job === 255}">Pause</button></div></div><button class="act${t ? ' price' : ''}" data-t="${i}" ${!t || t > m ? 'disabled' : ''}>${t ? 'Schulen ' + num(t) : 'Profi'}</button></div>`; }).join(''), t = truckRow(m) + h; if (t !== sheetKey) $('helpRows').innerHTML = sheetKey = t;
   }
+}
+/** Wie weit ein Standort ausgebaut ist. */
+function siteText(s) {
+  const l = W.site_level(s); if (HERD[s]) return `${l + 1} von ${W.site_max(s)} ${HERD[s][0]}${HERD[s][1] ? `, Futter: ${HERD[s][1]}` : ''}`;
+  if (MACHINE.includes(s)) return l ? `Arbeitet ${l * 10} % schneller` : 'Lässt sich beschleunigen'; return l < 2 ? `Beet ${l + 1} von 3 Teilen bepflanzt` : l > 2 ? `Dünger: wächst ${(l - 2) * 10} % schneller` : 'Ganz bepflanzt, Dünger hilft weiter';
 }
 /** Nächster Ausbau des Stands. Ab dem Hofladen gibt es ihn nur hier, der Stand wird an Ort und Stelle umgebaut. */
 function standRow(m) {
@@ -142,7 +157,7 @@ function truckRow(m) {
 }
 const act = f => { f(); hud = readHud(); hudKey = ''; if (openSheet) refreshSheet(); save(); };
 $('gearRows').onclick = e => { const b = e.target.closest('[data-g]'); if (b) act(() => W.buy_gear(+b.dataset.g)); if (e.target.closest('[data-shop]')) act(() => W.shop_up()); if (e.target.closest('[data-stand]')) act(() => { if (W.buy_stand()) sheet(null); }); };
-$('sortRows').onclick = e => { const b = e.target.closest('[data-l]'); if (b) act(() => W.level_up(+b.dataset.l)); };
+$('sortRows').onclick = e => { const b = e.target.closest('[data-l]'); if (b) act(() => W.level_up(+b.dataset.l)); const s = e.target.closest('[data-s]'); if (s) act(() => W.site_buy(+s.dataset.s)); };
 $('hire').onclick = () => act(() => W.hire());
 $('helpRows').onclick = e => { const t = e.target.closest('[data-t]'), j = e.target.closest('[data-j]'), v = e.target.closest('[data-truck]'); if (v) act(() => +v.dataset.truck === 2 && W.driver_cost() ? W.hire_driver() : W.set_truck(v.dataset.truck - 1)); if (t) act(() => W.train(+t.dataset.t)); if (j) act(() => W.assign(+j.dataset.h, +j.dataset.j)); };
 let fps = 0, wipe = false, older = null, note = '';

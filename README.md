@@ -32,7 +32,9 @@ Die Engine schreibt pro Bild alle Instanzen in den WASM-Speicher. Der Renderer l
 
 ## Spielregeln
 
-- Alles wächst von selbst nach. Tiere brauchen kein Futter.
+- Pflanzen wachsen von selbst nach. Tiere brauchen Futter: ein Weizen je Ei, zwei Hafer je Milch, ein Hafer je Wolle. Bienen brauchen nichts. Futter kommt auf die Palette vor dem Stall, von Hand, per Band oder durch Helfer.
+- Jeder Stall beginnt mit einem Tier, jedes Beet mit einem Drittel seiner Fläche. Weitere Tiere und Beetteile kauft man auf dem Feld daneben (`engine/src/farm.rs`). Ist ein Beet voll, hilft Dünger, 10 % schneller je Stufe, höchstens 20. Mühle, Bäckerei, Konditorei und Kelterei lassen sich ebenso beschleunigen. Beides steht unter „Sorten“.
+- Der Korb wächst bis Stufe 41, Sichel und Stiefel bis Stufe 6.
 - Kunden warten beliebig lange. Wer schnell bedient wird, gibt Trinkgeld.
 - Geld sammelt man selbst ein, bis es einen Kassier gibt.
 - Jeder Helfer bekommt ein Beet, einen Stall oder die Mühle zugewiesen und kann geschult werden.

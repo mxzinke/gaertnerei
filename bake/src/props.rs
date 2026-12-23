@@ -30,6 +30,7 @@ fn sun_head(r: f32) -> Mesh {
 /// Ähre oder Rispe: knubbeliger Drehkörper, unten c0, oben c1.
 fn ear(r: f32, h: f32, n: usize, seg: usize, c0: Col, c1: Col) -> Mesh { let mut p = vec![(0., 0.)]; for i in 0..n { let t = i as f32 / n as f32; let k = r * (1. - t * t * 0.65); p.push((k * 0.62, h * (t + 0.02))); p.push((k, h * (t + 0.55 / n as f32))) } p.push((0., h * 1.04)); lathe(&p, seg, c0).paint(move |q, _| c0.mix(c1, q.1 / h)) }
 fn wheat_ear(h: f32, bend: f32) -> Mesh { group![stem(h * 0.9, 0.015, bend * 0.4, hex(0xd8b046)), ear(0.066, 0.3, 3, 5, hex(0xe8991f), hex(0xffe58a)).rot(0.35, 0., 0.).at(0., h * 0.84, bend * 0.35)] }
+fn oat(h: f32) -> Mesh { let mut m = stem(h, 0.014, 0.07, hex(0xb9c77a)); for i in 0..7 { let a = i as f32 * 2.4; let y = h * (0.62 + 0.065 * i as f32); let r = 0.12 - 0.012 * i as f32; m.add(ell_n(0.03, 0.068, 0.03, 5, 4, hex(0xf6ecc4)).paint(|p, c| c.mix(hex(0xcdb878), 0.5 - p.1 * 7.)).at(a.sin() * r, y, a.cos() * r + 0.04)) } m }
 fn tomato_s(r: f32) -> Mesh { let mut m = ell_n(r, r * 0.88, r, 8, 5, RED); for i in 0..4 { m.add(leaf_k(r * 0.75, r * 0.2, -0.5, 0.1, 2, LEAF2, LEAF).rot(1.35, i as f32 * 1.57, 0.).at(0., r * 0.84, 0.)) } m }
 fn pumpkin(r: f32) -> Mesh { group![blob(&|p: V3| s_ell(p, v(0., 0., 0.), v(r, r * 0.76, r)) + r * 0.075 * (1. + (p.0.atan2(p.2) * 8.).cos()) - r * 0.08 + r * 0.2 * (1. - (p.0.hypot(p.2) / (r * 0.35)).min(1.)), v(-r * 1.3, -r, -r * 1.3), v(r * 1.3, r, r * 1.3), r * 0.15, hex(0xff8f2b)).paint(|p, c| c.mix(hex(0xe0661a), 0.5 + 0.5 * (p.0.atan2(p.2) * 8.).cos())), tube(&[v(0., r * 0.5, 0.), v(0., r * 0.85, 0.), v(r * 0.18, r * 1.08, 0.)], r * 0.13, r * 0.1, 7, 3, false, hex(0x6f8f3c))] }
 fn wrap(heads: Mesh, paper: Col, band: Col) -> Mesh { group![lathe(&[(0., 0.), (0.055, 0.), (0.075, 0.04), (0.06, 0.13), (0.12, 0.26), (0.19, 0.38), (0.18, 0.375), (0.1, 0.26), (0., 0.2)], 14, paper), ring(0.066, 0.02, band).at(0., 0.13, 0.), heads.at(0., 0.3, 0.)].rot(0., 0., -PI / 2.).scale(1., 0.86, 1.).at(-0.3, 0.15, 0.) }
@@ -45,6 +46,7 @@ fn crops() -> Vec<Model> {
     vec![
         md("TULIP", 0.1, false, group![g(0.42, 0.024), leaf(0.43, 0.072, 0.6, 0.35, LEAF2, LEAF3).rot(0.22, 0.4, 0.), leaf(0.38, 0.071, 0.7, 0.35, LEAF2, LEAF3).rot(0.25, 2.6, 0.), leaf(0.3, 0.045, 0.7, 0.35, LEAF2, LEAF3).rot(0.3, 4.4, 0.), tulip_soft(TINT).scale(1.39, 1.28, 1.39).at(0., 0.4, 0.)]),
         md("SUNFLOWER", 0.2, false, group![g(0.98, 0.034), leaf(0.36, 0.13, 0.9, 0.2, LEAF2, LEAF3).rot(1., 1.4, 0.).at(0.02, 0.36, 0.), leaf(0.34, 0.12, 0.9, 0.2, LEAF2, LEAF3).rot(1., 4.5, 0.).at(-0.02, 0.52, 0.), leaf(0.24, 0.09, 0.9, 0.2, LEAF2, LEAF3).rot(0.9, 3., 0.).at(0., 0.68, 0.), sun_head(0.27).rot(-0.62, 0., 0.).at(0., 1.04, 0.07)]),
+        md("OAT", 0.25, false, { let mut m = Mesh::default(); for i in 0..5 { let a = i as f32 * 2.4; let r = 0.07 * (i as f32).sqrt(); m.add(oat(0.68 + 0.07 * (a * 3.).sin()).rot(0.1, 0., 0.).at(0., 0., r).rot(0., a, 0.)) } for i in 0..3 { m.add(leaf_k(0.42, 0.03, 0.9, 0.1, 3, hex(0x86a855), hex(0xc4d48a)).rot(0.25, i as f32 * 2.1, 0.)) } m }),
         md("WHEAT", 0.25, false, wh), md("TOMATO", 0.2, false, bush), md("LAVENDER", 0.15, false, lav), md("PUMPKIN", 0.25, true, pk),
         md("SPROUT", 0.1, false, group![g(0.13, 0.018), leaf(0.17, 0.055, 0.8, 0.3, LEAF, LEAF3).rot(0.75, 0.3, 0.).at(0., 0.11, 0.), leaf(0.17, 0.055, 0.8, 0.3, LEAF, LEAF3).rot(0.75, 3.4, 0.).at(0., 0.11, 0.)]),
     ]
@@ -58,6 +60,7 @@ fn items() -> Vec<Model> {
     vec![
         md("I_TULIP", 0.15, false, wrap(tu, hex(0xfffaf0), CORAL)),
         md("I_SUN", 0.15, false, sun_head(0.25).rot(-PI / 2., 0., 0.).scale(1., 1.2, 1.).at(0., 0.08, 0.)),
+        md("I_OAT", 0.15, false, group![{ let mut m = Mesh::default(); for i in 0..6 { let a = i as f32 * 2.4; let r = 0.04 * (i as f32).sqrt(); m.add(oat(0.42).rot(r * 1.6, a, 0.).at(a.sin() * r * 0.7, 0., a.cos() * r * 0.7)) } m }, ring(0.075, 0.03, CORAL).at(0., 0.18, 0.)].rot(0., 0., -PI / 2.).at(-0.26, 0.13, 0.)),
         md("I_WHEAT", 0.15, false, group![wh, ring(0.075, 0.03, TEAL).at(0., 0.18, 0.)].rot(0., 0., -PI / 2.).at(-0.26, 0.13, 0.)),
         md("I_TOMATO", 0.15, false, tray(six(&|| tomato_s(0.095).at(0., 0.17, 0.)))),
         md("I_LAV", 0.15, false, wrap(la, hex(0xe8f3d6), hex(0x7f5bd8))),
