@@ -111,4 +111,13 @@ export const MESH = {
   I_HONEY: 108,
   I_CAKE: 109,
   APPLES: 110,
+  CROW: 111,
+  CROW_WING: 112,
+  ARCH: 113,
+  K_STAR: 114,
+  K_SWIRL: 115,
+  K_CLOCK: 116,
+  K_SCARE: 117,
+  K_FLAG: 118,
+  K_CLOVER: 119,
 };

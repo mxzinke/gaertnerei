@@ -3,6 +3,7 @@ mod geo;
 mod figures;
 mod props;
 mod extra;
+mod events;
 use geo::*;
 use std::fmt::Write;
 
@@ -10,7 +11,7 @@ pub struct Model { pub name: &'static str, pub mesh: Mesh, pub ao: f32, pub floo
 pub fn md(name: &'static str, ao: f32, floor: bool, mesh: Mesh) -> Model { Model { name, mesh, ao, floor } }
 
 fn main() {
-    let mut all = figures::models(); all.extend(props::models()); all.extend(extra::models());
+    let mut all = figures::models(); all.extend(props::models()); all.extend(extra::models()); all.extend(events::models());
     let (mut heads, mut verts, mut idx) = (vec![], vec![], vec![]);
     let (mut ids, mut js) = (String::from("// Erzeugt von `cargo run -p bake`. Nicht von Hand ändern.\n#![allow(dead_code)]\n"), String::from("// Erzeugt von `cargo run -p bake`. Nicht von Hand ändern.\nexport const MESH = {\n"));
     let mut radii = String::new(); let (mut vo, mut io) = (0u32, 0u32);
