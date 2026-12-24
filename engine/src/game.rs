@@ -10,7 +10,11 @@ pub struct Carried { pub item: u8, pub from: P, pub t: f32, pub gold: bool, pub 
 #[derive(Clone, Copy)]
 pub struct Look { pub skin: [f32; 3], pub shirt: [f32; 3], pub pants: [f32; 3], pub hair: [f32; 3], pub style: u8, pub hat: u8, pub hatc: [f32; 3], pub kind: u8, pub bag: bool, pub size: f32 }
 pub struct Actor { pub x: f32, pub z: f32, pub yaw: f32, pub mv: f32, pub spd: f32, pub ph: f32, pub lean: f32, pub carry: Vec<Carried>, pub look: Look, pub cd: f32, pub reach: f32 }
-pub struct Helper { pub a: Actor, pub job: u8, pub level: u8, pub full: bool, pub off: f32, pub fetch: u8, pub to: Drop } // fetch: Zutat, die gerade geholt wird, 255 keine
+pub struct Helper { pub a: Actor, pub job: u8, pub level: u8, pub full: bool, pub fetch: u8, pub to: Drop, src: u8, plant: Option<(usize, usize)>, berth: Option<[f32; 4]>, firm: bool } // fetch: Zutat, die gerade geholt wird, 255 keine
+// src: Quelle, bei der er bleibt (SRC_*), plant: seine Pflanze, berth: Ziel und eigener Stehplatz davor, firm: steht dort und lässt sich nicht wegschieben
+const SRC_NONE: u8 = 0; const SRC_SITE: u8 = 1; const SRC_CRATE: u8 = 2; const SRC_STAND: u8 = 3;
+/// So viel Platz halten Helfer untereinander.
+pub const GAP: f32 = 0.5;
 /// Wohin ein beladener Helfer geht.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Drop { None, Stand, Compost, Site(usize), Crate(i32, i32) }
@@ -74,9 +78,11 @@ impl Actor {
             let dz = LANE - self.z; if here { if dz.abs() > 0.25 { self.walk(self.x, LANE, v, dt) } else { self.walk(self.x.signum() * 9.3, LANE, v, dt) }; return false }
             let lane = if x < 0. { -0.9 } else { 0.9 }; if dz.abs() < 0.25 || self.x * x > 0. && self.x.abs() > 1.35 && dz.abs() < 3. { self.walk(x.signum() * 10., LANE, v, dt) } else if self.x.abs() > 1.35 { self.walk(lane, self.z, v, dt) } else { self.walk(self.x.clamp(-1.2, 1.2), LANE, v, dt) }; return false
         }
+        if here && there && self.x * x > 0. { return self.walk(x, z, v, dt) }
         if self.z > 9.6 && z < 9.6 { if (self.x - 6.9).abs() > 0.12 { self.walk(6.9, self.z, v, dt) } else { self.walk(6.9, 8.8, v, dt) }; return false }
         let lane = if x + self.x * 0.2 < 0. { -0.9 } else { 0.9 };
-        if (z - self.z).abs() > 3. { if self.x.abs() > 1.35 { self.walk(lane, self.z, v, dt) } else { self.walk(self.x.clamp(-1.2, 1.2), z, v, dt) }; false } else { self.walk(x, z, v, dt) }
+        // Knapp neben dem Weg schräg zurück, sonst kippt die Wegwahl bei jedem Ausweichen
+        if (z - self.z).abs() > 3. { if self.x.abs() > 1.2 && self.x.abs() < 1.9 { self.walk(self.x.signum() * 1.1, self.z + (z - self.z).signum(), v, dt) } else if self.x.abs() > 1.35 { self.walk(lane, self.z, v, dt) } else { self.walk(self.x.clamp(-1.2, 1.2), z, v, dt) }; false } else { self.walk(x, z, v, dt) }
     }
     pub fn take(&mut self, item: u8, from: P) { self.carry.push(Carried { item, from, t: 0., gold: false, b: 0 }) }
     pub fn animate(&mut self, dt: f32) { self.spd += (self.mv - self.spd) * (dt * 13.).min(1.); self.ph += dt * self.spd * 2.75; self.lean += (self.spd * 0.04 - self.lean) * (dt * 5.).min(1.); self.reach = (self.reach - dt * 4.).max(0.); for c in &mut self.carry { c.t = (c.t + dt * 4.2).min(1.) } }
@@ -122,7 +128,7 @@ impl Game {
         let r = &mut self.rng; const S: [u32; 5] = [0xfad2ae, 0xf0b88c, 0xcf8f62, 0x9c6240, 0x6d432d]; const H: [u32; 7] = [0x3a2720, 0x5d3825, 0x9a5a2c, 0xe3b04e, 0xc4552e, 0xd9d4cc, 0x26222b]; const C: [u32; 9] = [0x6d8ff2, 0xf79ab7, 0xffcf52, 0x63c5b4, 0xfffaf0, 0xb18cea, 0xf4664f, 0x8fcb62, 0x4bb3e0]; const P_: [u32; 6] = [0x44527a, 0x80604c, 0x3a766f, 0xb95a70, 0xe8dcc4, 0x5a5f73];
         Look { skin: col(S[r.n(5)]), shirt: col(C[r.n(9)]), pants: col(P_[r.n(6)]), hair: col(H[r.n(7)]), style: r.n(5) as u8, hat: if r.f() < 0.22 { 2 + r.n(2) as u8 } else { 0 }, hatc: col(C[r.n(9)]), kind: 3 + r.n(3) as u8, bag: r.f() < 0.4, size: r.r(0.93, 1.06) }
     }
-    pub fn hire(&mut self, level: u8) { let mut l = self.random_look(); l.kind = 1; l.hat = 2; l.hatc = col(0xffc531); l.pants = col(0x5f7450); let job = self.free_job(); let off = self.rng.r(-0.5, 0.5); self.helpers.push(Helper { a: Actor::new(-7.2, 8.4, l), job, level, full: false, off, fetch: 255, to: Drop::None }) }
+    pub fn hire(&mut self, level: u8) { let mut l = self.random_look(); l.kind = 1; l.hat = 2; l.hatc = col(0xffc531); l.pants = col(0x5f7450); let job = self.free_job(); self.helpers.push(Helper { a: Actor::new(-7.2, 8.4, l), job, level, full: false, fetch: 255, to: Drop::None, src: SRC_NONE, plant: None, berth: None, firm: false }) }
     fn free_job(&self) -> u8 { (0..SITES.len()).filter(|&i| self.sites[i].open).min_by_key(|&i| self.helpers.iter().filter(|h| h.job as usize == i).count() * 10 + self.belts.iter().filter(|b| b.src == Some(i)).count() * 10).unwrap_or(0) as u8 }
 
     /// So viel von einer Ware liegt am Stand, bevor niemand mehr nachlegt.
@@ -158,7 +164,7 @@ impl Game {
     /// Offene Maschine, die diese Ware verarbeitet.
     fn eaten(&self, item: u8, room: bool) -> bool { (0..SITES.len()).any(|s| self.sites[s].open && slot_of(s, item).is_some_and(|k| !room || self.sites[s].inp[k] < IN_CAP)) }
     /// Für Helfer: Braucht gerade niemand mehr etwas davon?
-    fn enough(&self, item: u8) -> bool { self.stand_full(item) && !self.eaten(item, true) && self.store_near(0., 0., |c| c.have[item as usize] < self.crate_cap()).is_none() }
+    fn enough(&self, k: usize, item: u8) -> bool { self.stock[item as usize] + self.incoming(item) + self.heading(k, |t| t == Drop::Stand, item) >= self.stock_cap() && !self.eaten(item, true) && self.store_near(0., 0., |c| c.have[item as usize] < self.crate_cap()).is_none() }
     /// Nächste Kiste, auf die `f` zutrifft.
     fn store_near(&self, x: f32, z: f32, f: impl Fn(&Store) -> bool) -> Option<usize> { (0..self.stores.len()).filter(|&i| f(&self.stores[i])).min_by(|&a, &b| { let d = |i: usize| d2(self.stores[i].x as f32, self.stores[i].z as f32, x, z); d(a).total_cmp(&d(b)) }) }
     /// So viel fasst jede Kiste von jeder Ware.
@@ -169,14 +175,20 @@ impl Game {
         let mut old = std::mem::take(&mut self.stores); self.stores = at.into_iter().map(|a| old.iter().position(|c| (c.x, c.z) == a).map_or(Store { x: a.0, z: a.1, have: [0; ITEMS], cd: 0. }, |i| old.swap_remove(i))).collect();
         for c in old { for i in 0..ITEMS { self.stock[i] += c.have[i] } } self.relink()
     }
-    /// Beste Ablage für einen Helfer von Standort s: eigene Maschine, sonst Maschinen und Stand im Wechsel nach Vorrat.
-    fn drop_for(&self, s: usize, it: u8, x: f32, z: f32) -> Drop {
-        let stock = self.stock[it as usize] + self.incoming(it); let g = &self.sites[s]; let d = &SITES[s];
-        if let Some(q) = slot_of(s, it) { if g.inp[q] < IN_CAP || d.kind == Kind::Machine && g.out < 12 && self.fed(s) { return Drop::Site(s) } }
-        let hungry = |most: u32| (0..SITES.len()).filter(|&m| self.sites[m].open).filter_map(|m| slot_of(m, it).map(|q| (self.sites[m].inp[q], m))).filter(|q| q.0 < most).min().map(|q| Drop::Site(q.1));
+    /// Was andere Helfer als k gerade zu diesem Ziel tragen.
+    fn heading(&self, k: usize, to: impl Fn(Drop) -> bool, it: u8) -> u32 { self.helpers.iter().enumerate().filter(|(j, h)| *j != k && h.full && to(h.to)).map(|(_, h)| h.a.carry.iter().filter(|c| c.item == it).count() as u32).sum() }
+    /// Beste Ablage für Helfer k: eigene Maschine, sonst Maschinen und Stand im Wechsel nach Vorrat. Was andere schon hintragen, zählt mit, und für ein paar Stück muss Platz sein. Sonst läuft er vergeblich hin und her.
+    fn drop_for(&self, k: usize, it: u8) -> Drop {
+        let h = &self.helpers[k]; let (s, x, z) = (h.job as usize, h.a.x, h.a.z); let need = (h.a.carry.len() as u32).clamp(1, 3); let cap = self.crate_cap();
+        let stock = self.stock[it as usize] + self.incoming(it) + self.heading(k, |t| t == Drop::Stand, it); let g = &self.sites[s]; let d = &SITES[s];
+        let inp = |m: usize, q: usize| self.sites[m].inp[q] + self.heading(k, |t| t == Drop::Site(m), it); let held = |i: usize| { let c = &self.stores[i]; c.have[it as usize] + self.heading(k, |t| t == Drop::Crate(c.x, c.z), it) };
+        if let Some(q) = slot_of(s, it) { if inp(s, q) + need <= IN_CAP || d.kind == Kind::Machine && g.out < 12 && self.fed(s) { return Drop::Site(s) } }
+        let hungry = |most: u32| (0..SITES.len()).filter(|&m| self.sites[m].open).filter_map(|m| slot_of(m, it).map(|q| (inp(m, q), m))).filter(|q| q.0 < most).min().map(|q| Drop::Site(q.1));
         if stock >= 6 { if let Some(m) = hungry(14) { return m } }
-        let own = d.recipe.iter().any(|r| r.0 == it); if own || stock >= 6 { if let Some(i) = self.feed_crate(it, if own { self.top_most(it) } else { 14 }) { return Drop::Crate(self.stores[i].x, self.stores[i].z) } }
-        if !self.stand_full(it) { Drop::Stand } else if let Some(m) = hungry(IN_CAP) { m } else if let Some(i) = self.store_near(x, z, |c| c.have[it as usize] < self.crate_cap()) { Drop::Crate(self.stores[i].x, self.stores[i].z) } else if it != d.item { Drop::Compost } else { Drop::Stand }
+        let at = |i: usize| Drop::Crate(self.stores[i].x, self.stores[i].z); let own = d.recipe.iter().any(|r| r.0 == it); if own || stock >= 6 { if let Some(i) = self.feed_crate(it, if own { self.top_most(it) } else { 14 }).filter(|&i| held(i) < cap) { return at(i) } }
+        if stock + need <= self.stock_cap() { return Drop::Stand } if let Some(m) = hungry(IN_CAP + 1 - need) { return m }
+        let near = (0..self.stores.len()).filter(|&i| held(i) + need <= cap).min_by(|&a, &b| { let d = |i: usize| d2(self.stores[i].x as f32, self.stores[i].z as f32, x, z); d(a).total_cmp(&d(b)) });
+        if let Some(i) = near { at(i) } else if it != d.item && self.stand_full(it) { Drop::Compost } else { Drop::Stand }
     }
     fn load_truck(&mut self, item: u8, from: P) { if let Some(o) = &mut self.order { for w in &mut o.want { if w.0 == item { w.2 += 1 } } let to = [o.x - 0.7, 1.2, PARK.1]; self.fly.push(Fly { mesh: ITEM[item as usize].mesh, from, to, t: 0., dur: 0.4, fx: Fx::None }) } }
     pub fn types(&self) -> Vec<u8> { let mut v: Vec<u8> = vec![]; for (s, d) in self.sites.iter().zip(&SITES) { if s.open && !v.contains(&d.item) { v.push(d.item) } } v }
@@ -357,55 +369,94 @@ impl Game {
     }
 
     /* ---- Helfer ---- */
+    /// Freier Stehplatz vor einem Ziel: nebeneinander, dann in zweiter und dritter Reihe. away: Richtung vom Ziel weg. Der Platz bleibt, bis das Ziel wechselt.
+    fn berth(&mut self, k: usize, x: f32, z: f32, away: f32) -> (f32, f32) {
+        if let Some(b) = self.helpers[k].berth.filter(|b| (b[0] - x).abs() + (b[1] - z).abs() < 0.3) { return (b[2], b[3]) }
+        let mut taken: Vec<(f32, f32)> = self.helpers.iter().enumerate().filter(|q| q.0 != k).filter_map(|q| q.1.berth.map(|b| (b[2], b[3]))).collect(); if self.cashier.is_some() { taken.push((self.pallet_x() - 1.15, 9.05)) }
+        let mut at = (x, z); 'find: for row in 0..4 { for i in [0i32, 1, -1, 2, -2] { let q = (x + i as f32 * 0.6, z + row as f32 * 0.6 * away); if taken.iter().all(|t| d2(t.0, t.1, q.0, q.1) >= GAP * GAP) { at = q; break 'find } } }
+        self.helpers[k].berth = Some([x, z, at.0, at.1]); at
+    }
+    /// Wie viele Stück dieser Zutat andere Helfer von Standort s schon holen oder bringen.
+    fn fetching(&self, k: usize, s: usize, q: usize) -> u32 { let it = SITES[s].recipe[q].0; self.helpers.iter().enumerate().filter(|(j, h)| *j != k && h.job as usize == s && if h.full { h.to == Drop::Site(s) } else { h.src != SRC_NONE && h.fetch as usize == q }).map(|(_, h)| if h.full { h.a.carry.iter().filter(|c| c.item == it).count() as u32 } else { 5 + h.level as u32 * 2 }).sum() }
+    /// Reife Pflanze für Helfer k: Er bleibt bei seiner, andere lassen sie ihm.
+    fn own_plant(&mut self, k: usize, s: usize) -> Option<(f32, f32)> {
+        let good = |p: &Plant| p.g >= 1. && !p.gold; let (x, z) = (self.helpers[k].a.x, self.helpers[k].a.z); let ps = &self.sites[s].plants;
+        let mine = self.helpers[k].plant.filter(|q| q.0 == s && ps.get(q.1).is_some_and(good)).map(|q| q.1).or_else(|| {
+            let taken: Vec<(f32, f32)> = self.helpers.iter().enumerate().filter(|q| q.0 != k).filter_map(|q| q.1.plant.filter(|p| p.0 == s).and_then(|p| ps.get(p.1)).map(|p| (p.x, p.z))).collect();
+            ps.iter().enumerate().filter(|q| good(q.1) && taken.iter().all(|t| d2(t.0, t.1, q.1.x, q.1.z) > 0.64)).min_by(|a, b| d2(a.1.x, a.1.z, x, z).total_cmp(&d2(b.1.x, b.1.z, x, z))).map(|q| q.0) });
+        self.helpers[k].plant = mine.map(|i| (s, i)); mine.map(|i| (ps[i].x, ps[i].z))
+    }
     fn step_helpers(&mut self, dt: f32) {
-        for k in 0..self.helpers.len() {
-            let (lv, job) = (self.helpers[k].level, self.helpers[k].job); let v = (2.3 + lv as f32 * 0.45) * (1. + 0.06 * self.perk(P_HELPER)); let room = 5 + lv as usize * 2;
-            self.helpers[k].a.cd -= dt; let ready = self.helpers[k].a.cd < 0.; let (x, z) = (self.helpers[k].a.x, self.helpers[k].a.z); let n = self.helpers[k].a.carry.len();
-            macro_rules! go { ($x:expr, $z:expr) => { self.helpers[k].a.route($x, $z, v, dt) } }
-            if job as usize >= SITES.len() || !self.sites[job as usize].open { let tx = -6.6 + (k % 4) as f32 * 0.8; if go!(tx, 8.2) { self.helpers[k].a.turn(0., dt) } continue }
-            let s = job as usize; let d = &SITES[s];
-            // Voll beladen: Ziel wählen, hingehen, abladen. Geht dort nichts mehr, wird neu gewählt.
-            if self.helpers[k].full {
-                let it = self.helpers[k].a.carry.last().map(|c| c.item).unwrap_or(d.item); if self.helpers[k].to == Drop::None { self.helpers[k].to = self.drop_for(s, it, x, z) } let to = self.helpers[k].to;
-                let (tx, tz, face) = match to { Drop::Site(m) => (SITES[m].tin.0 as f32, SITES[m].tin.1 as f32 + 0.95, 3.14), Drop::Compost => (self.compost().0, 9.3, 0.), Drop::Crate(x, z) => if z > 7 { (x as f32, z as f32 - 0.9, 0.) } else { (x as f32, z as f32 + 0.9, 3.14) }, _ => (self.slot(it) + self.helpers[k].off * 0.6, 9.05, 0.) };
-                let there = go!(tx, tz);
-                if there { self.helpers[k].a.turn(face, dt); if ready { let from = [x, 1.2, z];
-                    let ok = match to { Drop::Site(m) => slot_of(m, it).is_some_and(|q| self.sites[m].inp[q] < IN_CAP), Drop::Compost => self.stand_full(it), Drop::Crate(x, z) => (self.stand_full(it) || self.feeds((x, z), it)) && self.stores.iter().any(|c| (c.x, c.z) == (x, z) && c.have[it as usize] < self.crate_cap()), _ => !self.stand_full(it) };
-                    if !ok { self.helpers[k].to = Drop::None; self.helpers[k].a.cd = 0.3; continue }
-                    self.helpers[k].a.cd = 0.12; self.helpers[k].a.carry.pop(); match to { Drop::Site(m) => self.feed(m, it, from), Drop::Compost => self.drop_compost(it, from), Drop::Crate(x, z) => { if let Some(c) = self.stores.iter_mut().find(|c| (c.x, c.z) == (x, z)) { c.have[it as usize] += 1 } self.fly.push(Fly { mesh: ITEM[it as usize].mesh, from, to: [x as f32, 0.6, z as f32], t: 0., dur: 0.3, fx: Fx::None }) } _ => self.drop_stock(it, from) } } }
-                if self.helpers[k].a.carry.is_empty() { self.helpers[k].full = false; self.helpers[k].to = Drop::None } continue
-            }
-            if n >= room { self.helpers[k].full = true; continue }
-            // Was holen?
-            let mut from = s; let mach = !d.recipe.is_empty();
-            // Maschinen: zuerst die Zutat holen, die am ehesten ausgeht
-            if mach && n == 0 { let g = &self.sites[s]; self.helpers[k].fetch = if g.out >= 4 { 255 } else { (0..d.recipe.len()).filter(|&q| g.inp[q] < 14 && (self.total(d.recipe[q].0) >= 4 || self.source(d.recipe[q].0).is_some())).min_by_key(|&q| g.inp[q] / d.recipe[q].1).or_else(|| self.top_up(s).then_some(0)).map_or(255, |q| q as u8) } }
-            let fetch = self.helpers[k].fetch as usize;
-            if mach && fetch < d.recipe.len() { let it = d.recipe[fetch].0; let low = self.sites[s].inp[fetch] < 14; if n > 0 && n as u32 + self.sites[s].inp[fetch] >= IN_CAP && !self.top_up(s) { self.helpers[k].full = true; continue }
-                match self.source(it) { Some(q) => from = q,
-                    None if low && self.store_near(x, z, |c| c.have[it as usize] > 0).is_some() => { self.from_store(k, it, v, dt); continue }
-                    None if low && self.stock[it as usize] >= 4 => { let tx = self.slot(it) + self.helpers[k].off * 0.6; if go!(tx, 9.05) { self.helpers[k].a.turn(0., dt); if ready { self.stock[it as usize] -= 1; let p = self.stock_pos(it); let a = &mut self.helpers[k].a; a.take(it, p); a.cd = 0.15 } } continue }
-                    None => { if n > 0 { self.helpers[k].full = true } self.helpers[k].a.mv = 0.; continue } } }
-            else if n == 0 && self.enough(d.item) { self.helpers[k].a.mv = 0.; continue }
-            // Nichts zu ernten und der Stand wird leer: aus der Kiste nachlegen
-            else if !mach && self.stock[d.item as usize] + self.incoming(d.item) < 8 && self.sites[s].out == 0 && !self.sites[s].plants.iter().any(|p| p.g >= 1. && !p.gold) && self.store_near(x, z, |c| c.have[d.item as usize] > 0).is_some() { self.from_store(k, d.item, v, dt); continue }
-            if SITES[from].kind == Kind::Bed {
-                if let Some(i) = self.ripe(from, x, z) { let (px, pz) = (self.sites[from].plants[i].x, self.sites[from].plants[i].z);
-                    if d2(px, pz, x, z) > 0.62 { go!(px, pz); } else { self.helpers[k].a.mv *= 0.8 }
-                    if ready { if let Some((it, p)) = self.harvest(from, x, z, 0.9) { let a = &mut self.helpers[k].a; a.take(it, p); a.reach = 1.; a.cd = 0.42 - lv as f32 * 0.06 } }
-                } else if n > 1 { self.helpers[k].full = true } else { self.helpers[k].a.mv = 0. }
-            } else { let (tx, tz) = self.tray(from); let ox = self.helpers[k].off; if go!(tx + 0.3 + ox * 0.5, tz + 0.95) { self.helpers[k].a.turn(3.14, dt); if self.sites[from].out > self.spare(SITES[from].item) { if ready { self.sites[from].out -= 1; let it = SITES[from].item; let a = &mut self.helpers[k].a; a.take(it, [tx, 0.6, tz]); a.cd = 0.25 } } else if n >= 3 || mach && n > 0 { self.helpers[k].full = true } } }
-        }
+        for k in 0..self.helpers.len() { let h = &mut self.helpers[k]; h.firm = false; let (berth, plant) = (h.berth, h.plant); self.step_helper(k, dt); let h = &mut self.helpers[k]; if !h.firm && h.berth == berth && h.a.mv == 0. { h.berth = None } if h.full || h.plant == plant && h.a.mv == 0. && plant.is_some_and(|p| self.sites[p.0].plants.get(p.1).is_none_or(|p| p.g < 1.)) { h.plant = None } }
+        self.spread(dt);
         let px = self.pallet_x() - 1.15; let (cash, note) = (self.cash, self.note().floor()); if let Some(c) = &mut self.cashier { c.walk(px, 9.05, 1.6, dt); if c.mv == 0. { c.turn(0., dt) } c.cd -= dt; if cash >= 1. && c.cd < 0. && c.mv == 0. { c.cd = 0.14; c.reach = 1.; let a = (cash / 6.).ceil().max(note).min(cash); self.cash -= a; let p = [c.x, 1., c.z]; self.fly.push(Fly { mesh: crate::mesh::BILL, from: [px + 1.15, 0.7, 10.2], to: p, t: 0., dur: 0.3, fx: Fx::Money(a) }) } }
     }
+    /// Helfer weichen einander aus. Wer an seinem Platz steht, bleibt stehen. Der Schub ist schwächer als der Schritt, darum kommt jeder vorbei.
+    fn spread(&mut self, dt: f32) {
+        for k in 1..self.helpers.len() { for j in 0..k {
+            let (a, b) = (&self.helpers[j], &self.helpers[k]); let (dx, dz) = (b.a.x - a.a.x, b.a.z - a.a.z); let d = dx.hypot(dz); if d >= GAP || a.firm && b.firm { continue }
+            // Genau aufeinander: Die Nummer entscheidet über die Richtung
+            let (ux, uz) = if d > 0.02 { (dx / d, dz / d) } else { let w = (j * 5 + k * 3) as f32; (w.sin(), w.cos()) }; let p = ((GAP - d) * 5.).min(1.4) * dt; let (wa, wb) = if a.firm { (0., 1.) } else if b.firm { (1., 0.) } else { (0.5, 0.5) };
+            // Beim Gehen auch zur Seite, damit zwei Entgegenkommende sich nicht aufhalten
+            let q = if a.a.mv > 0. || b.a.mv > 0. { p } else { 0. }; let (sx, sz) = (ux * p - uz * q, uz * p + ux * q);
+            let h = &mut self.helpers[j].a; h.x -= sx * wa; h.z -= sz * wa; let h = &mut self.helpers[k].a; h.x += sx * wb; h.z += sz * wb;
+        } }
+    }
+    fn step_helper(&mut self, k: usize, dt: f32) {
+        let (lv, job) = (self.helpers[k].level, self.helpers[k].job); let v = (2.3 + lv as f32 * 0.45) * (1. + 0.06 * self.perk(P_HELPER)); let room = 5 + lv as usize * 2;
+        self.helpers[k].a.cd -= dt; let ready = self.helpers[k].a.cd < 0.; let (x, z) = (self.helpers[k].a.x, self.helpers[k].a.z); let n = self.helpers[k].a.carry.len();
+        if job as usize >= SITES.len() || !self.sites[job as usize].open { self.go(k, -6.6 + (k % 4) as f32 * 0.8, 8.2, -1., v, dt); return }
+        let s = job as usize; let d = &SITES[s];
+        // Voll beladen: Ziel wählen, hingehen, abladen. Geht dort nichts mehr, wird neu gewählt.
+        if self.helpers[k].full {
+            self.helpers[k].src = SRC_NONE; let it = self.helpers[k].a.carry.last().map(|c| c.item).unwrap_or(d.item); if self.helpers[k].to == Drop::None { self.helpers[k].to = self.drop_for(k, it) } let to = self.helpers[k].to;
+            let (tx, tz, away) = match to { Drop::Site(m) => (SITES[m].tin.0 as f32, SITES[m].tin.1 as f32 + 0.95, 1.), Drop::Compost => (self.compost().0, 9.3, -1.), Drop::Crate(x, z) => { let a = if z > 7 { -1. } else { 1. }; (x as f32, z as f32 + 0.9 * a, a) } _ => (self.slot(it), 9.05, -1.) };
+            if self.go(k, tx, tz, away, v, dt) && ready { let from = [x, 1.2, z];
+                let ok = match to { Drop::Site(m) => slot_of(m, it).is_some_and(|q| self.sites[m].inp[q] < IN_CAP), Drop::Compost => true, Drop::Crate(x, z) => self.stores.iter().any(|c| (c.x, c.z) == (x, z) && c.have[it as usize] < self.crate_cap()), _ => !self.stand_full(it) };
+                if !ok { self.helpers[k].to = Drop::None; self.helpers[k].a.cd = 0.3; return }
+                self.helpers[k].a.cd = 0.12; self.helpers[k].a.carry.pop(); match to { Drop::Site(m) => self.feed(m, it, from), Drop::Compost => self.drop_compost(it, from), Drop::Crate(x, z) => { if let Some(c) = self.stores.iter_mut().find(|c| (c.x, c.z) == (x, z)) { c.have[it as usize] += 1 } self.fly.push(Fly { mesh: ITEM[it as usize].mesh, from, to: [x as f32, 0.6, z as f32], t: 0., dur: 0.3, fx: Fx::None }) } _ => self.drop_stock(it, from) } }
+            if self.helpers[k].a.carry.is_empty() { self.helpers[k].full = false; self.helpers[k].to = Drop::None } return
+        }
+        if n >= room { self.helpers[k].full = true; return }
+        // Was holen? Einmal entschieden, bleibt es dabei, solange es dort etwas gibt.
+        let mut from = s; let mach = !d.recipe.is_empty(); let src = self.helpers[k].src; let has = |g: &Game, src: u8, it: u8| match src { SRC_SITE => g.source(it).is_some(), SRC_CRATE => g.stores.iter().any(|c| c.have[it as usize] > 0), SRC_STAND => g.stock[it as usize] >= 4, _ => false };
+        // Maschinen: zuerst die Zutat holen, die am ehesten ausgeht
+        if mach && n == 0 { let q = self.helpers[k].fetch as usize; let keep = src != SRC_NONE && if q < d.recipe.len() { has(self, src, d.recipe[q].0) && self.sites[s].inp[q] < IN_CAP - 3 } else { self.sites[s].out > 0 };
+            if !keep { let g = &self.sites[s]; let inp = |q: usize| g.inp[q] + self.fetching(k, s, q); let f = if g.out >= 4 { 255 } else { (0..d.recipe.len()).filter(|&q| inp(q) < 14 && (self.total(d.recipe[q].0) >= 4 || self.source(d.recipe[q].0).is_some())).min_by_key(|&q| inp(q) / d.recipe[q].1).or_else(|| self.top_up(s).then_some(0)).map_or(255, |q| q as u8) }; let h = &mut self.helpers[k]; h.fetch = f; h.src = SRC_NONE } }
+        let fetch = self.helpers[k].fetch as usize;
+        if mach && fetch < d.recipe.len() { let it = d.recipe[fetch].0; let low = self.sites[s].inp[fetch] < 14; if n > 0 && n as u32 + self.sites[s].inp[fetch] >= IN_CAP && !self.top_up(s) { self.helpers[k].full = true; return }
+            let mut src = self.helpers[k].src; if !has(self, src, it) { if n >= 3 { self.helpers[k].full = true; return } src = if self.source(it).is_some() { SRC_SITE } else if low && has(self, SRC_CRATE, it) { SRC_CRATE } else if low && self.stock[it as usize] >= 4 { SRC_STAND } else { SRC_NONE }; self.helpers[k].src = src }
+            match src { SRC_SITE => from = self.source(it).unwrap_or(s), SRC_CRATE => { self.from_store(k, it, v, dt); return }
+                SRC_STAND => { let tx = self.slot(it); if self.go(k, tx, 9.05, -1., v, dt) && ready { self.stock[it as usize] -= 1; let p = self.stock_pos(it); let a = &mut self.helpers[k].a; a.take(it, p); a.cd = 0.15 } return }
+                _ => { if n > 0 { self.helpers[k].full = true; self.helpers[k].a.mv = 0. } else { self.rest(k, s, v, dt) } return } } }
+        else if n == 0 && self.enough(k, d.item) { self.helpers[k].src = SRC_NONE; self.rest(k, s, v, dt); return }
+        else if !mach {
+            // Nichts zu ernten und der Stand wird leer: aus der Kiste nachlegen
+            if src == SRC_CRATE && !has(self, src, d.item) { let h = &mut self.helpers[k]; h.src = SRC_NONE; if n > 0 { h.full = true; return } }
+            if self.helpers[k].src == SRC_NONE && self.stock[d.item as usize] + self.incoming(d.item) + self.heading(k, |t| t == Drop::Stand, d.item) < 8 && self.source(d.item).is_none() && has(self, SRC_CRATE, d.item) { self.helpers[k].src = SRC_CRATE }
+            if self.helpers[k].src == SRC_CRATE { self.from_store(k, d.item, v, dt); return }
+        } else if self.sites[s].out > 0 { self.helpers[k].src = SRC_SITE }
+        if SITES[from].kind == Kind::Bed {
+            if let Some((px, pz)) = self.own_plant(k, from) {
+                if d2(px, pz, x, z) > 0.62 { self.helpers[k].a.route(px, pz, v, dt); } else { self.helpers[k].a.mv = 0. }
+                if ready { if let Some((it, p)) = self.harvest(from, x, z, 0.9) { let a = &mut self.helpers[k].a; a.take(it, p); a.reach = 1.; a.cd = 0.42 - lv as f32 * 0.06 } }
+            } else if n > 1 { self.helpers[k].full = true } else { self.helpers[k].a.mv = 0.;
+                // Die reifen Pflanzen gehören schon anderen Helfern: Zutat aus Kiste oder Stand holen statt zu warten
+                if mach && from != s { let it = SITES[from].item; if self.sites[s].inp[fetch] < 14 { if has(self, SRC_CRATE, it) { self.helpers[k].src = SRC_CRATE } else if self.stock[it as usize] >= 4 { self.helpers[k].src = SRC_STAND } } } }
+        } else { let (tx, tz) = self.tray(from); if self.go(k, tx + 0.3, tz + 0.95, 1., v, dt) { if self.sites[from].out > self.spare(SITES[from].item) { if ready { self.sites[from].out -= 1; let it = SITES[from].item; let a = &mut self.helpers[k].a; a.take(it, [tx, 0.6, tz]); a.cd = 0.25 } } else if n >= 3 || mach && n > 0 { self.helpers[k].full = true } } }
+    }
+    /// Nichts zu tun: am eigenen Standort warten, nicht hinter der Theke im Weg.
+    fn rest(&mut self, k: usize, s: usize, v: f32, dt: f32) { let d = &SITES[s]; let (x, z) = if d.kind == Kind::Bed { (d.x, d.z + d.d / 2. + 0.3) } else { (d.tray.0 as f32 + 0.3, d.tray.1 as f32 + 0.95) }; self.go(k, x, z, 1., v, dt); }
+    /// Helfer k geht an seinen Platz vor dem Ziel und dreht sich dort zu ihm. true, wenn er steht.
+    fn go(&mut self, k: usize, x: f32, z: f32, away: f32, v: f32, dt: f32) -> bool { let (tx, tz) = self.berth(k, x, z, away); let h = &mut self.helpers[k]; let there = h.a.route(tx, tz, v, dt); h.firm = there; if there { h.a.turn(if away > 0. { std::f32::consts::PI } else { 0. }, dt) } there }
 
     /// Helfer k holt Ware aus der nächsten Kiste.
     fn from_store(&mut self, k: usize, it: u8, v: f32, dt: f32) {
         let (x, z) = (self.helpers[k].a.x, self.helpers[k].a.z); let Some(i) = self.store_near(x, z, |c| c.have[it as usize] > 0) else { return }; let (cx, cz) = (self.stores[i].x as f32, self.stores[i].z as f32); let s = if cz > 7. { -1. } else { 1. };
-        let a = &mut self.helpers[k].a; if a.route(cx, cz + 0.9 * s, v, dt) { a.turn(if s > 0. { 3.14 } else { 0. }, dt); if a.cd < 0. { self.stores[i].have[it as usize] -= 1; a.take(it, [cx, 0.6, cz]); a.cd = 0.15 } }
+        if self.go(k, cx, cz + 0.9 * s, s, v, dt) { let a = &mut self.helpers[k].a; if a.cd < 0. { self.stores[i].have[it as usize] -= 1; a.take(it, [cx, 0.6, cz]); a.cd = 0.15 } }
     }
     /// Standort, an dem diese Ware gerade abholbereit ist.
-    pub(crate) fn source(&self, item: u8) -> Option<usize> { (0..SITES.len()).filter(|&i| self.sites[i].open && SITES[i].item == item).map(|i| (self.sites[i].out as usize + self.sites[i].plants.iter().filter(|p| p.g >= 1.).count(), i)).filter(|q| q.0 > 0).max().map(|q| q.1) }
+    pub(crate) fn source(&self, item: u8) -> Option<usize> { (0..SITES.len()).filter(|&i| self.sites[i].open && SITES[i].item == item).map(|i| (self.sites[i].out as usize + self.sites[i].plants.iter().filter(|p| p.g >= 1. && !p.gold).count(), i)).filter(|q| q.0 > 0).max().map(|q| q.1) }
 
     /* ---- Lieferwagen ---- */
     fn step_truck(&mut self, dt: f32) {

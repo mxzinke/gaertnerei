@@ -7,6 +7,8 @@ pub const N_CROWS: u8 = 1; pub const N_CROWS_DONE: u8 = 2; pub const N_CROWS_GON
 
 /// phase: 0 fliegt an, 1 frisst, 2 flieht
 pub struct Crow { pub x: f32, pub y: f32, pub z: f32, pub yaw: f32, pub phase: u8, pub t: f32, pub cd: f32, pub from: P, pub to: [f32; 2], pub site: usize, pub plant: usize, pub brave: bool }
+/// Pause zwischen zwei Ausbrüchen in Sekunden.
+pub const HEN_CD: (f32, f32) = (300., 540.);
 pub struct Hen { pub a: Animal, pub dir: f32, pub think: f32, pub breath: f32 }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Goal { pub kind: u8, pub item: u8, pub need: u32, pub have: u32, pub stars: u32 }
@@ -28,7 +30,7 @@ pub struct Fun {
     pub stars: u32, pub rank: u32, pub picks: u32, pub pick: [u8; 3], pub perks: [u16; PERKS], pub goals: Vec<Goal>, pub offers: Vec<Offer>, pub news: Vec<[f32; 3]>, pub book: [f64; 8], seen: [bool; 3], pub fed: bool,
 }
 /// Einnahmen je Quelle, nur zum Abstimmen: Stand, Schwung, Überschuss, Gold, Krähen, Huhn, Ziele, Aufträge
-impl Fun { pub fn new() -> Self { Fun { swing: 0., hold: 0., stage: 0, rate: 0., acc: 0., sold: 0., sold_t: 0., gold_cd: 25., crow_cd: 30., hen_cd: 40., crows: vec![], crow_n: 0, crow_hit: 0, crow_straw: 0, hen: None, stars: 0, rank: 0, picks: 0, pick: [0, 1, 2], perks: [0; PERKS], goals: vec![], offers: vec![], news: vec![], book: [0.; 8], seen: [false; 3], fed: false } } }
+impl Fun { pub fn new() -> Self { Fun { swing: 0., hold: 0., stage: 0, rate: 0., acc: 0., sold: 0., sold_t: 0., gold_cd: 25., crow_cd: 30., hen_cd: 240., crows: vec![], crow_n: 0, crow_hit: 0, crow_straw: 0, hen: None, stars: 0, rank: 0, picks: 0, pick: [0, 1, 2], perks: [0; PERKS], goals: vec![], offers: vec![], news: vec![], book: [0.; 8], seen: [false; 3], fed: false } } }
 
 impl Game {
     pub fn perk(&self, p: usize) -> f32 { self.fun.perks[p] as f32 }
@@ -129,7 +131,7 @@ impl Game {
             let away = if scared { (h.a.x + sx * free * 0.4 - self.player.x).hypot(h.a.z + sz * free * 0.4 - self.player.z) * 1.6 } else { 0. }; let v = away + free * 0.35 - angle(h.dir, a).abs() * 0.25 + self.rng.r(0., 0.9); if v > best.0 { best = (v, a) } } h.dir = best.1 }
         let v = if !scared { 1.1 } else if h.breath < 0. { 0.6 } else { speed(self.gear[2]) * (0.84 + 0.01 * self.fun.rank.min(12) as f32) }; let (nx, nz) = (h.a.x + h.dir.sin() * v * dt, h.a.z + h.dir.cos() * v * dt); if !self.blocked(nx, nz) { h.a.x = nx; h.a.z = nz } else { h.think = 0. }
         h.a.yaw += angle(h.a.yaw, h.dir) * (dt * 12.).min(1.); h.a.spd += ((v / 2.5).min(1.5) - h.a.spd) * (dt * 8.).min(1.); h.a.ph += dt * (6. + v * 4.);
-        if d < 0.8 { let p = [h.a.x, 0.5, h.a.z]; for _ in 0..2 { let b = self.fun.stage; self.player.take(6, p); if let Some(c) = self.player.carry.last_mut() { c.gold = true; c.b = b } } let a = self.sec(12.); self.fun.book[5] += a; self.earn(a, p, true); self.swing(10.); self.count(G_HEN, 0, 1); self.tell(N_HEN_DONE, 0., 0.); self.events.push(EV_GOLD); self.burst(p[0], p[2], 1., 14); self.fun.hen_cd = self.rng.r(80., 130.); return }
+        if d < 0.8 { let p = [h.a.x, 0.5, h.a.z]; for _ in 0..2 { let b = self.fun.stage; self.player.take(6, p); if let Some(c) = self.player.carry.last_mut() { c.gold = true; c.b = b } } let a = self.sec(12.); self.fun.book[5] += a; self.earn(a, p, true); self.swing(10.); self.count(G_HEN, 0, 1); self.tell(N_HEN_DONE, 0., 0.); self.events.push(EV_GOLD); self.burst(p[0], p[2], 1., 14); self.fun.hen_cd = self.rng.r(HEN_CD.0, HEN_CD.1); return }
         self.fun.hen = Some(h);
     }
     fn blocked(&self, x: f32, z: f32) -> bool { self.solid(x, z) || z > 9.2 || SITES.iter().zip(&self.sites).any(|(d, s)| s.open && d.kind == Kind::Pen && (x - d.x).abs() < d.w / 2. + 0.2 && (z - d.z).abs() < d.d / 2. + 0.2) }
@@ -146,10 +148,10 @@ impl Game {
         let own: Vec<u8> = (0..SITES.len()).filter(|&i| self.sites[i].open && SITES[i].kind == Kind::Bed).map(|i| SITES[i].item).collect(); let item = if kind == G_PICK { own[self.rng.n(own.len())] } else { 0 };
         // Der erste Platz ist kurz, der dritte lang
         let base = match kind { G_PICK => 22., G_SELL => 30., G_GOLD => 2.4, G_CROW => 4., G_ORDER => 1.4, G_EXPRESS => 1., G_SWING => 1.4, _ => 0.9 } * [0.8, 1.5, 2.6][slot] * (1. + 0.06 * self.fun.rank.min(25) as f32);
-        let need = (base * self.rng.r(0.9, 1.15)).round().max(1.) as u32; let need = if kind == G_PICK || kind == G_SELL { (need + 2) / 5 * 5 } else { need }; Goal { kind, item, need, have: 0, stars: 1 + slot as u32 }
+        let need = if kind == G_HEN { 1 } else { (base * self.rng.r(0.9, 1.15)).round().max(1.) as u32 }; let need = if kind == G_PICK || kind == G_SELL { (need + 2) / 5 * 5 } else { need }; Goal { kind, item, need, have: 0, stars: 1 + slot as u32 }
     }
-    /// Tauscht Ziele, die nicht mehr zu schaffen sind: Hofrunden aus alten Ständen und Aufträge, wenn niemand selbst liefert.
-    pub fn swap_goals(&mut self) { for i in 0..self.fun.goals.len() { let k = self.fun.goals[i].kind; if k == G_RUN || self.truck_mode != T_SELF && matches!(k, G_ORDER | G_EXPRESS) { self.fun.goals[i].kind = 255; let n = self.new_goal(i); self.fun.goals[i] = n } } if self.fun.picks > 0 { self.draw_perks() } }
+    /// Hühner büxen selten aus, darum genügt eins, auch in alten Ständen. Tauscht Ziele, die nicht mehr zu schaffen sind: Hofrunden aus alten Ständen und Aufträge, wenn niemand selbst liefert.
+    pub fn swap_goals(&mut self) { for g in &mut self.fun.goals { if g.kind == G_HEN { g.need = 1 } } for i in 0..self.fun.goals.len() { let k = self.fun.goals[i].kind; if k == G_RUN || self.truck_mode != T_SELF && matches!(k, G_ORDER | G_EXPRESS) { self.fun.goals[i].kind = 255; let n = self.new_goal(i); self.fun.goals[i] = n } } if self.fun.picks > 0 { self.draw_perks() } }
     fn step_goals(&mut self) {
         if !self.open[1] { return } while self.fun.goals.len() < 3 { let g = self.new_goal(self.fun.goals.len()); self.fun.goals.push(g) }
         for i in 0..3 { let g = self.fun.goals[i]; if g.have >= g.need { self.fun.goals[i].kind = 255; let n = self.new_goal(i); self.fun.goals[i] = n; let a = self.sec(6. * g.stars as f64); self.fun.book[6] += a; let p = [self.player.x, 1.8, self.player.z]; self.earn(a, p, true); self.tell(N_GOAL, g.stars as f32, i as f32); self.events.push(EV_STAR); self.star(g.stars) } }

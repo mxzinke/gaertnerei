@@ -40,6 +40,7 @@ Die Engine schreibt pro Bild alle Instanzen in den WASM-Speicher. Der Renderer l
 - Jeder Helfer bekommt ein Beet, einen Stall oder die Mühle zugewiesen und kann geschult werden.
 - Mühle: 2 Weizen werden 1 Mehl. Bäckerei: 2 Mehl werden 1 Brot. Konditorei: 2 Mehl, 2 Eier und 1 Milch werden 1 Torte. Zutaten kommen auf die Paletten vor dem Haus, von Hand, per Band oder durch Helfer.
 - Helfer sichern nur die Grundversorgung: Sie beliefern Maschinen und Stand, je nachdem, wo etwas fehlt. Aufträge, Gold, Krähen, Huhn sind allein Sache der Spielfigur (`engine/src/fun.rs`).
+- Helfer teilen sich auf: Jeder hat seine eigene Pflanze und seinen eigenen Stehplatz vor Ablage, Palette, Kiste und Theke. Was andere schon hintragen, zählt bei der Wahl des Ziels mit. Einmal gewählte Quellen behalten sie, bis dort nichts mehr ist. Wer nichts zu tun hat, wartet an seinem Standort (`engine/tests/gedraenge.rs` misst Zappeln und Ineinanderstehen).
 - Am Lieferwagen wählt man einen von bis zu drei Aufträgen. In der Eilzeit zahlt er doppelt, danach normal, eine Strafe gibt es nicht. Aufträge steigern den Ruf: 2 % mehr auf alles je Punkt, ab 50 noch 1 %.
 - Der Lieferwagen lässt sich unter „Helfer“ umstellen: selbst beladen, Fahrer oder abbestellt. Der Fahrer holt Ware vom Stand und verkauft sie für 15 % mehr, ohne Eilzeit.
 - Der Stand wächst in vier Grössen, danach zu Hofladen, Markthalle und Feinkosthaus (`SHOP_MESH`). Der Laden lässt sich unter „Ausrüstung“ ohne Ende einrichten, 5 % auf alles je Stufe.
@@ -49,7 +50,7 @@ Die Engine schreibt pro Bild alle Instanzen in den WASM-Speicher. Der Renderer l
 - Der Stand wird unter „Ausrüstung“ an Ort und Stelle zum Hofladen, zur Markthalle und zum Feinkosthaus.
 - Ernteschwung: Wer ohne Pause erntet, steigt bis Stufe 4, läuft schneller, reicht weiter und bekommt je Stufe 35 % des Preises sofort dazu.
 - Goldpflanzen erntet nur die Spielfigur. Gold und Auftragsware brauchen keinen Korbplatz.
-- Krähen fressen reife Beete leer, bis man sie verjagt oder sie nach 14 Sekunden satt sind. Ab und zu büxt ein Huhn aus.
+- Krähen fressen reife Beete leer, bis man sie verjagt oder sie nach 14 Sekunden satt sind. Alle fünf bis neun Minuten büxt ein Huhn aus.
 - Vogelscheuchen gibt es im Baumodus, sobald das erste zusätzliche Land gekauft ist. Jede erschreckt im Umkreis von 4,5 m acht Krähen, hängt dann 45 Sekunden schief und steht von selbst wieder auf, sofort, wenn die Spielfigur vorbeiläuft. Freche Krähen (mehr mit jedem Rang) ignorieren sie. Geld bringt nur, wer selbst verjagt. Jede weitere kostet das Dreifache, höchstens zehn.
 - Der Hof wächst nach hinten und zur Seite: rechts eine Wiese mit Erdbeeren, Schafen und Teich, links ein Weinhang mit Trauben und Kelterei (3 Trauben werden 1 Saft). Beide erreicht man über den Querweg bei `LANE`.
 - Drei Ziele laufen immer, sie bringen Sterne. Genug Sterne ergeben einen Rang und die Wahl aus drei dauerhaften Vorteilen.
