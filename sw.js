@@ -1,0 +1,5 @@
+// Offline-Betrieb: alle Dateien einer Version liegen gemeinsam im Cache. VERSION und FILES setzt build.mjs.
+const VERSION = 'gaertnerei-4527b38f0f40', FILES = ["./","engine.wasm","gl.js","grandstander-OFL.txt","grandstander.woff2","icons/icon-180.png","icons/icon-192.png","icons/icon-512.png","icons/icon-mask-512.png","main.js","manifest.webmanifest","mesh.js","models.bin","sound.js","store.js","style.css"];
+self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))));
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('gaertnerei-') && x !== VERSION).map(x => caches.delete(x)))).then(() => self.clients.claim())));
+self.addEventListener('fetch', e => { if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return; e.respondWith(caches.open(VERSION).then(async c => await c.match(e.request.mode === 'navigate' ? './' : e.request, { ignoreSearch: true }) || fetch(e.request))); });

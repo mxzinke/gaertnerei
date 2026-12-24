@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Meine Gärtnerei</title>
+<meta name="description" content="Gärtnerei aufbauen: ernten, verkaufen, ausbauen.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#17301f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gärtnerei">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="stage">
+  <canvas id="c" aria-label="Spielfeld"></canvas>
+  <div id="over"></div>
+  <div id="stick"><i></i></div>
+  <div class="hud" id="top" hidden>
+    <div class="pill" id="money"><img alt="Geld"><span>0</span></div>
+    <div class="right"><div class="pill" id="load"><img alt="Korb"><span>0/8</span></div><button class="round" id="bMenu" aria-label="Einstellungen"><i></i><i></i><i></i></button></div>
+  </div>
+  <div id="goals" hidden></div>
+  <div id="swing" hidden><img alt="Schwung"><div><i></i><i></i><i></i><i></i></div><b></b></div>
+  <div id="toasts" aria-live="polite"></div>
+  <p id="hint" hidden></p>
+  <div id="jobs" hidden></div>
+  <nav class="dock" id="dock" hidden>
+    <button class="big" id="bGear"><img alt="">Ausrüstung</button>
+    <button class="big" id="bSort" hidden><img alt="">Sorten</button>
+    <button class="big" id="bHelp" hidden><img alt="">Helfer</button>
+    <button class="big" id="bBuild" hidden><img alt="">Bauen</button>
+  </nav>
+  <section class="sheet" id="gear" aria-label="Ausrüstung"><header><h2>Ausrüstung</h2><button class="act quiet close">Schliessen</button></header><div class="rows" id="gearRows"></div></section>
+  <section class="sheet" id="sorts" aria-label="Sorten"><header><h2>Sorten</h2><button class="act quiet close">Schliessen</button></header><p id="fame"></p><div class="rows" id="sortRows"></div></section>
+  <section class="sheet" id="help" aria-label="Helfer"><header><h2>Helfer</h2><button class="act" id="hire"></button><button class="act quiet close">Schliessen</button></header><div class="rows" id="helpRows"></div></section>
+  <section class="sheet" id="perks" aria-label="Vorteile"><header><h2>Wähle einen Vorteil</h2><button class="act quiet close">Später</button></header><div class="cards" id="perkCards"></div><p id="perkOwn"></p></section>
+  <section class="sheet" id="menu" aria-label="Einstellungen"><header><h2>Einstellungen</h2><button class="act quiet close">Schliessen</button></header><div class="rows" id="menuRows"></div><input type="file" id="file" accept=".gaertnerei,.txt" hidden></section>
+  <section class="sheet" id="build" aria-label="Baumodus"><div class="tools" id="tools"></div><div class="foot"><p id="cost"></p><button class="act quiet" id="undo">Zurück</button><button class="act" id="ok">Bauen</button><button class="act quiet" id="buildX">Fertig</button></div></section>
+  <div id="boot"><p>Die Gärtnerei öffnet …</p></div>
+</main>
+<script type="module" src="main.js"></script>
+</body>
+</html>
